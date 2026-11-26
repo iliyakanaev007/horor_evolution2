@@ -50,6 +50,11 @@ class Monster {
         // Teleport ability (Level 5+)
         this.teleportCooldown = 13.0;
 
+        // Thrown-item stun
+        this.stunTimer = 0;
+        this.stunTarget = null;
+        this.stunMaze = null;
+
         // Senses range (in pixels)
         this.sightDistance = 330;
         this.hearingDistance = 560;
@@ -79,6 +84,9 @@ class Monster {
         this.trapPaused = false;
         this.pendingNoise = null;
         this.investigatingNoise = false;
+        this.stunTimer = 0;
+        this.stunTarget = null;
+        this.stunMaze = null;
 
         if (this.level === 1) {
             this.state = MONSTER_STATES.DORMANT;
@@ -91,6 +99,29 @@ class Monster {
     update(dt, player, maze, particleSystem, setWarning) {
         this.wobblePhase += dt * 5;
         this.pulsePhase += dt * 3;
+
+        if (this.stunTimer > 0) {
+            this.stunTimer = Math.max(0, this.stunTimer - dt);
+            this.state = MONSTER_STATES.SEARCHING;
+            this.stateTimer = this.stunTimer;
+            this.eyeColor = '#8affff';
+            this.targetPos = null;
+            this.path = [];
+            this.angle += dt * 2.5;
+            if (this.stunTimer <= 0) {
+                if (this.stunTarget && this.stunMaze) {
+                    this.targetPos = { x: this.stunTarget.x, y: this.stunTarget.y };
+                    this.path = this.stunMaze.findPath(this.x, this.y, this.stunTarget.x, this.stunTarget.y);
+                    this.state = MONSTER_STATES.TRACKING;
+                    this.investigatingNoise = true;
+                } else {
+                    this.state = this.level === 1 ? MONSTER_STATES.DORMANT : MONSTER_STATES.PATROL;
+                }
+                this.stunTarget = null;
+                this.stunMaze = null;
+            }
+            return;
+        }
 
         // Jittery unnatural twitching (Silent Hill style)
         if (Math.random() < 0.25) {
@@ -173,7 +204,9 @@ class Monster {
         this.jawOpen = Math.max(0, Math.min(1, this.jawOpen + (targetJaw - this.jawOpen) * 6 * dt));
 
         // Level 1: Monster does nothing!
-        if (this.level === 1 && !this.trapPaused) {
+        if (this.level === 1 && !this.trapPaused &&
+            this.state !== MONSTER_STATES.TRACKING &&
+            this.state !== MONSTER_STATES.SEARCHING) {
             this.state = MONSTER_STATES.DORMANT;
             this.eyeColor = '#ff2222';
             if (maze.hasLineOfSight(this.x, this.y, player.x, player.y)) {
@@ -330,6 +363,35 @@ class Monster {
         }
 
         if (this.chargeCooldown > 0) this.chargeCooldown -= dt;
+    }
+
+    stun(setWarning, duration = 2.0, target = null, maze = null) {
+        this.stunTimer = duration;
+        this.state = MONSTER_STATES.SEARCHING;
+        this.stateTimer = duration;
+        this.targetPos = null;
+        this.path = [];
+        this.stunTarget = this.level === 1 ? null : target;
+        this.stunMaze = this.level === 1 ? null : maze;
+        this.trapTarget = null;
+        this.trapQueue = [];
+        this.trapPaused = false;
+        this.pendingNoise = null;
+        this.investigatingNoise = true;
+        window.soundEngine.playMonsterGrowl();
+        if (setWarning) setWarning("МОНСТР ОГЛУШЁН — ОН НАЧИНАЕТ ПОИСК!", 2000);
+    }
+
+    investigateLanding(x, y, source, maze, setWarning) {
+        if (this.level < 4) return;
+        if (this.stunTimer > 0) return;
+
+        this.targetPos = { x, y };
+        this.path = maze.findPath(this.x, this.y, x, y);
+        this.state = MONSTER_STATES.TRACKING;
+        this.investigatingNoise = true;
+        window.soundEngine.playMonsterGrowl();
+        if (setWarning) setWarning(`МОНСТР УСЛЫШАЛ ${source.toUpperCase()} И БЕЖИТ К МЕСТУ ПРИЗЕМЛЕНИЯ!`, 2200);
     }
 
     investigateTrap(trap) {

@@ -34,9 +34,13 @@ class Game {
         this.keys = {};
         this.trapActivationRequested = false;
         this.leverActivationRequested = false;
+        this.throwRequested = false;
+        this.projectiles = [];
+        this.droppedItems = [];
         this.trapClaimDuration = 2;
         this.mousePos = { x: 0, y: 0 };
         this.mouseWorldPos = { x: 0, y: 0 };
+        this.tutorial = null;
 
         // Game Entities
         this.maze = null;
@@ -99,7 +103,8 @@ class Game {
             hide: ['ControlLeft', 'ControlRight', 'KeyC'],
             toggleSound: ['KeyM'],
             activateTrap: ['Space'],
-            activateLever: ['KeyE']
+            activateLever: ['KeyE'],
+            throwItem: ['MouseLeft']
         };
         this.bindings = this.cloneBindings(this.defaultBindings);
         this.soundMuted = false;
@@ -133,6 +138,17 @@ class Game {
             controlsModal: document.getElementById('controls-modal'),
             controlsCloseBtn: document.getElementById('controls-close-btn'),
             controlsStatus: document.getElementById('controls-status'),
+            tutorialOpenBtn: document.getElementById('tutorial-open-btn'),
+            tutorialModal: document.getElementById('tutorial-modal'),
+            tutorialCanvas: document.getElementById('tutorial-canvas'),
+            tutorialProgress: document.getElementById('tutorial-progress'),
+            tutorialStepTitle: document.getElementById('tutorial-step-title'),
+            tutorialStepText: document.getElementById('tutorial-step-text'),
+            tutorialTask: document.getElementById('tutorial-task'),
+            tutorialPrevBtn: document.getElementById('tutorial-prev-btn'),
+            tutorialNextBtn: document.getElementById('tutorial-next-btn'),
+            tutorialResetBtn: document.getElementById('tutorial-reset-btn'),
+            tutorialCloseBtn: document.getElementById('tutorial-close-btn'),
             wallContrastBtns: [
                 document.getElementById('wall-contrast-toggle'),
                 document.getElementById('gameover-wall-contrast-toggle')
@@ -174,7 +190,8 @@ class Game {
 
     isBindableCode(code) {
         return typeof code === 'string' &&
-            /^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Control(Left|Right)|Numpad[0-9]|Space|Enter|Backspace|Comma|Period|Slash|Semicolon|Quote|BracketLeft|BracketRight|Backslash|Minus|Equal|Backquote)$/.test(code);
+            (/^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Control(Left|Right)|Numpad[0-9]|Space|Enter|Backspace|Comma|Period|Slash|Semicolon|Quote|BracketLeft|BracketRight|Backslash|Minus|Equal|Backquote)$/.test(code) ||
+            /^Mouse(Left|Right|Middle)$/.test(code));
     }
 
     loadGameData() {
@@ -327,7 +344,10 @@ class Game {
             Backslash: '\\',
             Minus: '-',
             Equal: '=',
-            Backquote: '`'
+            Backquote: '`',
+            MouseLeft: 'ЛКМ',
+            MouseRight: 'ПКМ',
+            MouseMiddle: 'Скол М'
         };
 
         if (names[code]) return names[code];
@@ -418,11 +438,15 @@ class Game {
             }
 
             this.keys[e.code] = true;
+            if ((this.state === 'PLAYING' || this.state === 'TUTORIAL') && this.bindings.throwItem.includes(e.code)) {
+                e.preventDefault();
+                if (!e.repeat) this.throwRequested = true;
+            }
             if (this.state === 'PLAYING' && this.bindings.activateTrap.includes(e.code)) {
                 e.preventDefault();
                 if (!e.repeat) this.trapActivationRequested = true;
             }
-            if (this.state === 'PLAYING' && this.bindings.activateLever.includes(e.code)) {
+            if ((this.state === 'PLAYING' || this.state === 'TUTORIAL') && this.bindings.activateLever.includes(e.code)) {
                 e.preventDefault();
                 if (!e.repeat) this.leverActivationRequested = true;
             }
@@ -450,6 +474,30 @@ class Game {
             this.mousePos.y = (e.clientY - rect.top) * (this.canvas.height / rect.height);
         });
 
+        window.addEventListener('mousedown', (e) => {
+            if (this.bindingCapture) {
+                const mouseCode = e.button === 0 ? 'MouseLeft' : e.button === 1 ? 'MouseMiddle' : e.button === 2 ? 'MouseRight' : null;
+                if (mouseCode && this.bindingCapture.dataset.action === 'throwItem') {
+                    e.preventDefault();
+                    this.finishBindingCapture(mouseCode);
+                }
+                return;
+            }
+
+            if (this.state === 'PLAYING' || this.state === 'TUTORIAL') {
+                const mouseCode = e.button === 0 ? 'MouseLeft' : e.button === 1 ? 'MouseMiddle' : e.button === 2 ? 'MouseRight' : null;
+                if (mouseCode && this.bindings.throwItem.includes(mouseCode)) {
+                    this.throwRequested = true;
+                }
+            }
+        });
+
+        window.addEventListener('contextmenu', (e) => {
+            if (this.bindingCapture && this.bindingCapture.dataset.action === 'throwItem') {
+                e.preventDefault();
+            }
+        });
+
         this.dom.startBtn.addEventListener('click', () => {
             window.soundEngine.init();
             window.soundEngine.resume();
@@ -469,6 +517,20 @@ class Game {
             this.dom.controlsModal.classList.remove('hidden');
             this.dom.controlsOpenBtn.setAttribute('aria-expanded', 'true');
             this.dom.controlsCloseBtn.focus();
+        });
+
+        this.dom.tutorialOpenBtn.addEventListener('click', () => this.openTutorial());
+        this.dom.tutorialCloseBtn.addEventListener('click', () => this.closeTutorial());
+        this.dom.tutorialResetBtn.addEventListener('click', () => this.resetTutorial());
+        this.dom.tutorialPrevBtn.addEventListener('click', () => this.changeTutorialStep(-1));
+        this.dom.tutorialNextBtn.addEventListener('click', () => this.changeTutorialStep(1));
+
+        this.dom.tutorialCanvas.addEventListener('mousemove', (e) => {
+            const rect = this.dom.tutorialCanvas.getBoundingClientRect();
+            if (this.tutorial) {
+                this.tutorial.mouseX = (e.clientX - rect.left) * (this.dom.tutorialCanvas.width / rect.width);
+                this.tutorial.mouseY = (e.clientY - rect.top) * (this.dom.tutorialCanvas.height / rect.height);
+            }
         });
 
         this.dom.controlsCloseBtn.addEventListener('click', () => {
@@ -631,6 +693,9 @@ class Game {
         this.currentLevel = level;
         this.trapActivationRequested = false;
         this.leverActivationRequested = false;
+        this.throwRequested = false;
+        this.projectiles = [];
+        this.droppedItems = [];
         const config = this.levelData[this.currentLevel];
 
         const shouldResume = level !== 6 && resumeCheckpoint && this.progress.checkpointLevel === level;
@@ -669,6 +734,10 @@ class Game {
         this.dom.levelModal.classList.add('hidden');
         this.dom.gameoverModal.classList.add('hidden');
         this.dom.victoryModal.classList.add('hidden');
+        const h2 = this.dom.gameoverModal.querySelector('h2');
+        const p = this.dom.gameoverModal.querySelector('p');
+        if (h2) h2.textContent = 'МОНСТР ПОЙМАЛ ВАС';
+        if (p) p.textContent = 'Огонь в печи угас, и тень поглотила вашу душу...';
         if (this.dom.jumpscareOverlay) this.dom.jumpscareOverlay.classList.remove('active');
         if (this.wrapper) this.wrapper.classList.remove('screen-glitch');
 
@@ -690,16 +759,22 @@ class Game {
             this.dom.coalSlots.appendChild(pip);
         }
 
-        if (this.player && this.player.coalCount > 0) {
+        if (this.player && (this.player.coalCount > 0 || this.player.stoneCount > 0 || this.player.bombCount > 0)) {
             const capacity = 1 + this.player.pocketUpgradeCount;
-            this.dom.inventoryText.textContent = `УГОЛЬ: ${this.player.coalCount}/${capacity} (НЕСИТЕ В ПЕЧЬ)`;
+            const carried = this.player.coalCount + this.player.stoneCount + this.player.bombCount;
+            const items = [];
+            if (this.player.stoneCount > 0) items.push(`КАМЕНЬ ×${this.player.stoneCount}`);
+            if (this.player.bombCount > 0) items.push(`БОМБА ×${this.player.bombCount}`);
+            if (this.player.coalCount > 0) items.push(`УГОЛЬ ×${this.player.coalCount}`);
+            const throwButton = this.keyName(this.bindings.throwItem[0]);
+            this.dom.inventoryText.textContent = `${items.join(' + ')} (${carried}/${capacity}) — ${throwButton}: БРОСИТЬ`;
             this.dom.inventoryText.style.color = '#ff9900';
         } else if (this.player && this.player.pocketUpgradeCount > 0) {
             const capacity = 1 + this.player.pocketUpgradeCount;
-            this.dom.inventoryText.textContent = `РЮКЗАК: УГОЛЬ 0/${capacity} (УЛУЧШЕНИЙ: ${this.player.pocketUpgradeCount})`;
+            this.dom.inventoryText.textContent = `РЮКЗАК ПУСТ: 0/${capacity} (УЛУЧШЕНИЙ: ${this.player.pocketUpgradeCount})`;
             this.dom.inventoryText.style.color = '#9dff8a';
         } else {
-            this.dom.inventoryText.textContent = "КАРМАНЫ ПУСТЫ (ИЩИТЕ УГОЛЬ)";
+            this.dom.inventoryText.textContent = "КАРМАНЫ ПУСТЫ (ИЩИТЕ УГОЛЬ ИЛИ КАМНИ)";
             this.dom.inventoryText.style.color = '#aaaaaa';
         }
 
@@ -714,8 +789,680 @@ class Game {
         }
     }
 
+    openTutorial() {
+        window.soundEngine.init();
+        window.soundEngine.resume();
+        this.dom.startModal.classList.add('hidden');
+        this.dom.tutorialModal.classList.remove('hidden');
+        this.state = 'TUTORIAL';
+        this.resetTutorial();
+    }
+
+    closeTutorial() {
+        this.dom.tutorialModal.classList.add('hidden');
+        this.dom.startModal.classList.remove('hidden');
+        this.state = 'START';
+        this.tutorial = null;
+    }
+
+    resetTutorial() {
+        const grid = [
+            '1111111111111',
+            '1000001000001',
+            '1011101011101',
+            '1000101000101',
+            '1110101010101',
+            '1000100000101',
+            '1010111110101',
+            '1010000010101',
+            '1011111010101',
+            '1000000010001',
+            '1011101111101',
+            '1000000000001',
+            '1111111111111'
+        ].map(row => row.split('').map(cell => Number(cell)));
+
+        grid[11][11] = 0;
+        grid[11][12] = 0;
+        grid[10][11] = 0;
+        grid[10][12] = 0;
+        grid[9][7] = 0;
+
+        this.tutorial = {
+            step: 0,
+            grid,
+            baseGrid: grid.map(row => row.slice()),
+            tileSize: 48,
+            player: new Player(72, 72),
+            monster: new Monster(528, 72),
+            particles: new ParticleSystem(),
+            mouseX: 72,
+            mouseY: 72,
+            inventory: { stone: 0, coal: 0, bomb: 0 },
+            coalInFurnace: 0,
+            coalNodes: [{ x: 3, y: 1, active: true }, { x: 5, y: 9, active: true }],
+            stoneNodes: [{ x: 1, y: 7, active: true }],
+            bombNodes: [{ x: 9, y: 9, active: true }],
+            dropped: [],
+            projectiles: [],
+            fragile: [{ x: 6, y: 6 }, { x: 6, y: 7 }],
+            lever: { x: 7, y: 5, trapId: false },
+            leverLatched: false,
+            trap: { x: 5, y: 5, raised: false },
+            portals: [{ x: 1, y: 11, target: { x: 11, y: 1 } }, { x: 11, y: 1, target: { x: 1, y: 11 } }],
+            upgrade: { x: 7, y: 9, active: true },
+            upgradeCount: 0,
+            failureMessage: null,
+            visible: {
+                coal: false,
+                stone: false,
+                bomb: false,
+                furnace: false,
+                monster: false,
+                trap: false,
+                portal: false,
+                upgrade: false,
+                fragile: false
+            },
+            completed: new Set()
+        };
+        this.tutorial.coalNodes.forEach(item => item.active = false);
+        this.tutorial.stoneNodes.forEach(item => item.active = false);
+        this.tutorial.bombNodes.forEach(item => item.active = false);
+        this.tutorial.upgrade.active = false;
+        this.tutorial.maze = new Maze(13, 13, this.tutorial.tileSize);
+        this.tutorial.maze.grid = this.tutorial.grid;
+        this.tutorial.maze.furnacePos = { x: 11, y: 11, w: 2, h: 2 };
+        this.tutorial.maze.spikeTraps = [{
+            x: this.tutorial.trap.x,
+            y: this.tutorial.trap.y,
+            worldX: (this.tutorial.trap.x + 0.5) * this.tutorial.tileSize,
+            worldY: (this.tutorial.trap.y + 0.5) * this.tutorial.tileSize,
+            raised: false
+        }];
+        this.updateTutorialPanel();
+    }
+
+    changeTutorialStep(direction) {
+        if (!this.tutorial) return;
+        this.tutorial.step = Math.max(0, Math.min(this.tutorialSteps().length - 1, this.tutorial.step + direction));
+        this.updateTutorialPanel();
+    }
+
+    tutorialSteps() {
+        return [
+            { title: 'Движение и факел', text: 'Пользуйтесь клавишами перемещения. Мышь направляет луч факела и прицел броска.', task: 'Задача: походите по карте и посмотрите на предметы вокруг.' },
+            { title: 'Спринт и тени', text: 'Shift ускоряет движение, но монстр слышит бег начиная с 4 уровня. Ctrl, C или назначенная клавиша прячут вас в тенях.', task: 'Задача: попробуйте спрятаться в тени и восстановить выносливость.' },
+            { title: 'Уголь и печь', text: 'Подойдите к оранжевому углю. Подойдите к печи в правом нижнем углу, чтобы положить уголь внутрь.', task: 'Задача: подберите уголь и принесите его к печи.' },
+            { title: 'Камень и рюкзак', text: 'Камень подбирается в слоте рюкзака. Левой или назначенной кнопкой броска он летит по прицелу. На земле камень можно поднять обратно.', task: 'Задача: подберите серый камень и бросьте его в стену.' },
+            { title: 'Точность броска', text: 'Столкновение камня или угля со стеной оставляет предмет на земле. Начиная с 4 уровня монстр бежит проверить место приземления.', task: 'Задача: бросьте предмет и посмотрите, куда идёт монстр.' },
+            { title: 'Оглушение монстра', text: 'Попадание камнем или углём оглушает монстра на 2 секунды. Бомба оглушает на 5 секунд; начиная со 2 уровня монстр проверяет место взрыва.', task: 'Задача: попадите в монстра камнем, затем проверьте действие бомбы.' },
+            { title: 'Бомба и печь', text: 'Бомба взрывается о стену или по истечении полёта. Радиус взрыва разрушает стены 3×3 и может убить вас в радиусе 150 пикселей.', task: 'Задача: запомните опасную область и не бросайте бомбу в печь.' },
+            { title: 'Ловушки и рычаги', text: 'Шипы могут быть автоматическими или связанными с рычагом. Рычаг переключает шипы. На 4 уровне монстр слышит рычаги и подъём шипов.', task: `Задача: подойдите к рычагу и нажмите назначенную клавишу ${this.keyName(this.bindings.activateLever[0])}.` },
+            { title: 'Порталы и улучшения', text: 'Пара порталов перемещает игрока в связанную точку. Улучшения рюкзака увеличивают число общих слотов предметов до конца уровня.', task: 'Задача: подойдите к зелёному улучшению и к фиолетовому порталу.' },
+            { title: 'Хрупкие стены и победа', text: 'Красно-коричневые стены с трещинами хрупкие. Любой брошенный предмет разрушает их. Соберите уголь и заполните печь, чтобы завершить уровень.', task: 'Задача: используйте предмет против треснувшей стены у центра карты.' }
+        ];
+    }
+
+    updateTutorialPanel() {
+        if (!this.tutorial) return;
+        const steps = this.tutorialSteps();
+        const step = steps[this.tutorial.step];
+        const s = this.tutorial.step;
+        const v = this.tutorial.visible;
+        v.coal = s === 2 || s === 4 || s === 9;
+        v.stone = s === 3 || s === 4 || s === 5;
+        v.bomb = s === 5 || s === 6;
+        v.furnace = s === 2 || s === 6 || s === 9;
+        v.monster = s === 4 || s === 5 || s === 6 || s === 7;
+        v.trap = s === 7;
+        v.portal = s === 8;
+        v.upgrade = s === 8;
+        v.fragile = s === 9;
+
+        this.tutorial.coalNodes.forEach(item => item.active = v.coal);
+        this.tutorial.stoneNodes.forEach(item => item.active = v.stone);
+        this.tutorial.bombNodes.forEach(item => item.active = v.bomb);
+        this.tutorial.upgrade.active = v.upgrade;
+        this.tutorial.failureMessage = null;
+        this.throwRequested = false;
+        this.tutorial.dropped = [];
+        this.tutorial.projectiles = [];
+        this.tutorial.inventory = { stone: 0, coal: 0, bomb: 0 };
+        this.tutorial.coalInFurnace = 0;
+        this.tutorial.upgradeCount = 0;
+        this.tutorial.trap.raised = false;
+        this.tutorial.leverLatched = false;
+        this.tutorial.particles.particles = [];
+        this.tutorial.grid = this.tutorial.baseGrid.map(row => row.slice());
+        this.tutorial.maze.grid = this.tutorial.grid;
+        this.tutorial.maze.spikeTraps[0].raised = false;
+        this.tutorial.player.reset(72, 72);
+        this.tutorial.monster.setLevel(v.monster ? 4 : 1, 528, 72);
+        if (v.fragile) {
+            this.tutorial.fragile.forEach(pos => {
+                this.tutorial.grid[pos.y][pos.x] = 2;
+            });
+        }
+        this.dom.tutorialProgress.textContent = `ШАГ ${this.tutorial.step + 1} ИЗ ${steps.length}`;
+        this.dom.tutorialStepTitle.textContent = step.title;
+        this.dom.tutorialStepText.textContent = step.text;
+        this.dom.tutorialTask.textContent = step.task;
+        this.dom.tutorialPrevBtn.disabled = this.tutorial.step === 0;
+        this.dom.tutorialNextBtn.disabled = this.tutorial.step === steps.length - 1;
+    }
+
+    tutorialFurnaceHit(x, y, margin = 32) {
+        const { furnacePos, tileSize } = this.tutorial.maze;
+        const left = furnacePos.x * tileSize - margin;
+        const top = furnacePos.y * tileSize - margin;
+        const right = (furnacePos.x + furnacePos.w) * tileSize + margin;
+        const bottom = (furnacePos.y + furnacePos.h) * tileSize + margin;
+        return x >= left && x <= right && y >= top && y <= bottom;
+    }
+
+    updateTutorial(dt) {
+        const t = this.tutorial;
+        if (!t || t.failureMessage) return;
+        const input = this.getPlayerInput();
+        t.player.coalCount = t.inventory.coal;
+        t.player.stoneCount = t.inventory.stone;
+        t.player.bombCount = t.inventory.bomb;
+        t.player.update(
+            dt,
+            input,
+            { x: t.mouseX, y: t.mouseY },
+            t.maze,
+            t.particles
+        );
+        if (t.visible.monster) {
+            t.monster.update(
+                dt,
+                t.player,
+                t.maze,
+                t.particles,
+                (text, duration) => this.setWarning(text, duration)
+            );
+        }
+        t.particles.update(dt);
+
+        this.updateThrownItems(dt, {
+            player: t.player,
+            mouseWorldPos: { x: t.mouseX, y: t.mouseY },
+            maze: t.maze,
+            monster: t.visible.monster ? t.monster : null,
+            projectiles: t.projectiles,
+            particles: t.particles,
+            setWarning: (text, duration) => this.setWarning(text, duration),
+            landItem: projectile => {
+                t.dropped.push({ type: projectile.type, x: projectile.x, y: projectile.y });
+                this.investigateTutorialLanding(projectile);
+            },
+            explodeBomb: projectile => this.explodeTutorialBomb(projectile),
+            hitFurnace: () => {
+                t.failureMessage = 'печь разрушелась вместе с вашими надеждами на победу над монстром';
+            },
+            depositCoal: projectile => {
+                if (!this.tutorialFurnaceHit(projectile.x, projectile.y)) return false;
+                t.coalInFurnace++;
+                window.soundEngine.playFurnaceStoke();
+                t.particles.emitLevelExplosion(
+                    (t.maze.furnacePos.x + t.maze.furnacePos.w / 2) * t.tileSize,
+                    (t.maze.furnacePos.y + t.maze.furnacePos.h / 2) * t.tileSize
+                );
+                this.setWarning('УГОЛЬ В ПЕЧИ ТУТОРИАЛА', 1400);
+                return true;
+            }
+        });
+        t.inventory.coal = t.player.coalCount;
+        t.inventory.stone = t.player.stoneCount;
+        t.inventory.bomb = t.player.bombCount;
+
+        for (const listName of ['coalNodes', 'stoneNodes', 'bombNodes']) {
+            for (const item of t[listName]) {
+                if (!item.active) continue;
+                const carried = t.inventory.coal + t.inventory.stone + t.inventory.bomb;
+                const capacity = 1 + t.upgradeCount;
+                if (carried >= capacity) break;
+                const wx = (item.x + 0.5) * t.tileSize;
+                const wy = (item.y + 0.5) * t.tileSize;
+                if (Math.hypot(t.player.x - wx, t.player.y - wy) < 32) {
+                    if (t.player.isHiding) {
+                        this.setWarning('НЕЛЬЗЯ ПОДОБРАТЬ ПРЕДМЕТ В ТЕНИ', 1200);
+                        break;
+                    }
+                    item.active = false;
+                    if (listName === 'coalNodes') t.inventory.coal++;
+                    if (listName === 'stoneNodes') t.inventory.stone++;
+                    if (listName === 'bombNodes') t.inventory.bomb++;
+                    window.soundEngine.playCoalPickup();
+                }
+            }
+        }
+
+        for (let i = t.dropped.length - 1; i >= 0; i--) {
+            const item = t.dropped[i];
+            const carried = t.inventory.coal + t.inventory.stone + t.inventory.bomb;
+            if (carried >= 1 + t.upgradeCount) break;
+            if (Math.hypot(t.player.x - item.x, t.player.y - item.y) < 32 &&
+                !t.player.isHiding) {
+                t.inventory[item.type]++;
+                t.dropped.splice(i, 1);
+                window.soundEngine.playCoalPickup();
+            }
+        }
+
+        if (t.visible.upgrade && t.upgrade.active) {
+            const wx = (t.upgrade.x + 0.5) * t.tileSize;
+            const wy = (t.upgrade.y + 0.5) * t.tileSize;
+            if (Math.hypot(t.player.x - wx, t.player.y - wy) < 32) {
+                t.upgrade.active = false;
+                t.upgradeCount++;
+                this.setWarning('РЮКЗАК УЛУЧШЕН!', 1400);
+            }
+        }
+
+        if (t.player.teleportCooldown <= 0 && t.visible.portal) for (const portal of t.portals) {
+            const px = (portal.x + 0.5) * t.tileSize;
+            const py = (portal.y + 0.5) * t.tileSize;
+            if (Math.hypot(t.player.x - px, t.player.y - py) < 24) {
+                t.player.x = (portal.target.x + 0.5) * t.tileSize;
+                t.player.y = (portal.target.y + 0.5) * t.tileSize;
+                t.player.teleportCooldown = 2.0;
+                t.player.scentTrail = [];
+                window.soundEngine.playTeleport();
+                t.particles.emitPortalWarp(t.player.x, t.player.y, '#c46bff');
+                break;
+            }
+        }
+
+        const lx = (t.lever.x + 0.5) * t.tileSize;
+        const ly = (t.lever.y + 0.5) * t.tileSize;
+        if (t.visible.trap && this.isActionDown('activateLever') &&
+            Math.hypot(t.player.x - lx, t.player.y - ly) < 36) {
+            if (!t.leverLatched) {
+                t.trap.raised = !t.trap.raised;
+                t.maze.spikeTraps[0].raised = t.trap.raised;
+                t.lever.trapId = t.trap.raised;
+                t.leverLatched = true;
+                window.soundEngine.playTrapTrigger();
+                t.monster.reportNoise(t.player.x, t.player.y, 'рычаг');
+                this.setWarning(t.trap.raised ? 'ШИПЫ ПОДНЯТЫ' : 'ШИПЫ ОПУЩЕНЫ', 1400);
+            }
+        } else {
+            t.leverLatched = false;
+        }
+
+        const furnace = t.maze.furnacePos;
+        const furnaceLeft = furnace.x * t.tileSize;
+        const furnaceTop = furnace.y * t.tileSize;
+        const nearestX = Math.max(furnaceLeft, Math.min(
+            t.player.x,
+            (furnace.x + furnace.w) * t.tileSize
+        ));
+        const nearestY = Math.max(furnaceTop, Math.min(
+            t.player.y,
+            (furnace.y + furnace.h) * t.tileSize
+        ));
+        if (t.inventory.coal > 0 &&
+            Math.hypot(t.player.x - nearestX, t.player.y - nearestY) <= t.player.radius + 22) {
+            t.inventory.coal--;
+            t.coalInFurnace++;
+            window.soundEngine.playFurnaceStoke();
+            t.particles.emitLevelExplosion(576, 576);
+            this.setWarning('УГОЛЬ ПОМЕЩЁН В ПЕЧЬ ТУТОРИАЛА', 1400);
+        }
+
+        t.player.coalCount = t.inventory.coal;
+        t.player.stoneCount = t.inventory.stone;
+        t.player.bombCount = t.inventory.bomb;
+        t.player.pocketUpgradeCount = t.upgradeCount;
+        t.inventory.coal = t.player.coalCount;
+        t.inventory.stone = t.player.stoneCount;
+        t.inventory.bomb = t.player.bombCount;
+        if (t.visible.monster && t.monster.stunTimer <= 0 &&
+            Math.hypot(t.player.x - t.monster.x, t.player.y - t.monster.y) <
+                t.player.radius + t.monster.radius) {
+            t.failureMessage = 'МОНСТР ПОЙМАЛ ВАС';
+        }
+    }
+
+    investigateTutorialLanding(projectile) {
+        const t = this.tutorial;
+        if (!t || t.step < 4) return;
+        t.monster.investigateLanding(
+            projectile.x,
+            projectile.y,
+            projectile.type,
+            t.maze,
+            (text, duration) => this.setWarning(text, duration)
+        );
+    }
+
+    explodeTutorialBomb(p) {
+        const t = this.tutorial;
+        if (!t) return;
+        t.maze.destroyWallsInRadius(p.x, p.y);
+        t.particles.emitLevelExplosion(p.x, p.y);
+        t.monster.stun(
+            (text, duration) => this.setWarning(text, duration),
+            5,
+            { x: p.x, y: p.y },
+            t.maze
+        );
+        if (Math.hypot(t.player.x - p.x, t.player.y - p.y) <= 150) {
+            t.failureMessage = 'вы развеелись в пепел';
+        }
+        this.setWarning('БОМБА ВЗОРВАЛАСЬ. МОНСТР ОГЛУШЁН НА 5 СЕКУНД.', 2200);
+    }
+
     // --- MAIN UPDATE LOOP ---
+    explodeBomb(projectile) {
+        const destroyed = this.maze.destroyWallsInRadius(projectile.x, projectile.y);
+        this.shakeAmount = 18;
+        this.particleSystem.emitLevelExplosion(projectile.x, projectile.y);
+        this.setWarning(destroyed > 0
+            ? `БОМБА ВЗОРВАЛАСЬ! РАЗРУШЕНО СТЕН: ${destroyed}`
+            : "БОМБА ВЗОРВАЛАСЬ!", 2200);
+
+        if (this.monster) {
+            const monsterDist = Math.hypot(projectile.x - this.monster.x, projectile.y - this.monster.y);
+            if (monsterDist < 150) {
+                this.monster.stun(
+                    (text, duration) => this.setWarning(text, duration),
+                    5,
+                    this.monster.level >= 2 ? { x: projectile.x, y: projectile.y } : null,
+                    this.monster.level >= 2 ? this.maze : null
+                );
+                if (this.monster.level >= 2) {
+                    this.setWarning("МОЩНЫЙ ВЗРЫВ ОГЛУШИЛ МОНСТРА НА 5 СЕКУНД — ОН ПРОВЕРИТ ТОЧКУ ВЗРЫВА!", 2800);
+                } else {
+                    this.setWarning("МОЩНЫЙ ВЗРЫВ ОГЛУШИЛ СПЯЩЕГО МОНСТРА НА 5 СЕКУНД!", 2800);
+                }
+            } else {
+                this.monster.stun(
+                    null,
+                    5,
+                    this.monster.level >= 2 ? { x: projectile.x, y: projectile.y } : null,
+                    this.monster.level >= 2 ? this.maze : null
+                );
+                if (this.monster.level >= 2) {
+                    this.setWarning("МОНСТР УСЛЫШАЛ ВЗРЫВ И БЕЖИТ ПРОВЕРИТЬ ТОЧКУ!", 2200);
+                } else {
+                    this.setWarning("СПЯЩИЙ МОНСТР НЕ РЕАГИРУЕТ НА ВЗРЫВ!", 2200);
+                }
+            }
+        }
+
+        if (Math.hypot(this.player.x - projectile.x, this.player.y - projectile.y) <= 150) {
+            this.loseFromBombBlast();
+        }
+    }
+
+    showBombGameOver(title, description) {
+        window.soundEngine.setChaseIntensity(0);
+        if (this.dom.jumpscareOverlay) this.dom.jumpscareOverlay.classList.remove('active');
+        if (this.wrapper) this.wrapper.classList.remove('screen-glitch');
+        this.state = 'GAMEOVER';
+        const h2 = this.dom.gameoverModal.querySelector('h2');
+        const p = this.dom.gameoverModal.querySelector('p');
+        if (h2) h2.textContent = title;
+        if (p) p.textContent = description;
+        this.dom.restartBtn.textContent = this.currentLevel === 6
+            ? 'ПРОДОЛЖИТЬ УРОВЕНЬ 6'
+            : 'НАЧАТЬ ЗАНОВО С УРОВНЯ 1';
+        this.dom.gameoverModal.classList.remove('hidden');
+    }
+
+    loseFromBombBlast() {
+        this.showBombGameOver('вы развеелись в пепел', 'Взрывом бомбы уничтожил вас вместе с окружающей местностью.');
+    }
+
+    loseFromDestroyedFurnace() {
+        this.showBombGameOver(
+            'печь разрушелась вместе с вашими надеждами на победу над монстром',
+            'Ваша последняя надежда превратилась в пепел.'
+        );
+    }
+
+    landThrownItem(projectile) {
+        this.droppedItems.push({
+            type: projectile.type,
+            x: projectile.x,
+            y: projectile.y
+        });
+        if (this.monster) {
+            this.monster.investigateLanding(
+                projectile.x,
+                projectile.y,
+                projectile.type,
+                this.maze,
+                (text, duration) => this.setWarning(text, duration)
+            );
+        }
+    }
+
+    bombHitsFurnace(projectile) {
+        const furnaceX = this.maze.furnacePos.x * this.maze.tileSize;
+        const furnaceY = this.maze.furnacePos.y * this.maze.tileSize;
+        const furnaceRight = furnaceX + this.maze.furnacePos.w * this.maze.tileSize;
+        const furnaceBottom = furnaceY + this.maze.furnacePos.h * this.maze.tileSize;
+        const margin = 32;
+        return projectile.x >= furnaceX - margin &&
+            projectile.x <= furnaceRight + margin &&
+            projectile.y >= furnaceY - margin &&
+            projectile.y <= furnaceBottom + margin;
+    }
+
+    depositThrownCoal(projectile) {
+        if (projectile.type !== 'coal') return false;
+        const furnaceX = this.maze.furnacePos.x * this.maze.tileSize;
+        const furnaceY = this.maze.furnacePos.y * this.maze.tileSize;
+        const furnaceRight = furnaceX + this.maze.furnacePos.w * this.maze.tileSize;
+        const furnaceBottom = furnaceY + this.maze.furnacePos.h * this.maze.tileSize;
+        const hitboxMargin = 32;
+        if (projectile.x < furnaceX - hitboxMargin ||
+            projectile.x > furnaceRight + hitboxMargin ||
+            projectile.y < furnaceY - hitboxMargin ||
+            projectile.y > furnaceBottom + hitboxMargin) {
+            return false;
+        }
+
+        if (this.coalInFurnace >= this.coalNeeded) return true;
+
+        this.coalInFurnace++;
+        this.progress.checkpointLevel = this.currentLevel;
+        this.progress.checkpointCoal = this.coalInFurnace;
+        this.saveGameData();
+        this.refreshStartButton();
+        window.soundEngine.playFurnaceStoke();
+        this.particleSystem.emitLevelExplosion(
+            furnaceX + this.maze.furnacePos.w * this.maze.tileSize / 2,
+            furnaceY + this.maze.furnacePos.h * this.maze.tileSize / 2
+        );
+        this.updateHUD();
+
+        if (this.coalInFurnace >= this.coalNeeded) {
+            this.onLevelComplete();
+        } else {
+            this.setWarning(`УГОЛЬ В ПЕЧИ! ОСТАЛОСЬ: ${this.coalNeeded - this.coalInFurnace} ШТ.`, 2000);
+        }
+        return true;
+    }
+
+    throwCarriedItem(context = null) {
+        const player = context ? context.player : this.player;
+        const projectiles = context ? context.projectiles : this.projectiles;
+        const mouseWorldPos = context ? context.mouseWorldPos : this.mouseWorldPos;
+        const setWarning = context ? context.setWarning : (text, duration) => this.setWarning(text, duration);
+        if (!player) return;
+
+        let type = null;
+        if (player.stoneCount > 0) {
+            type = 'stone';
+            player.stoneCount--;
+        } else if (player.bombCount > 0) {
+            type = 'bomb';
+            player.bombCount--;
+        } else if (player.coalCount > 0) {
+            type = 'coal';
+            player.coalCount--;
+        }
+
+        if (!type) {
+            setWarning("В КАРМАНАХ НЕТ ПРЕДМЕТОВ!", 900);
+            return;
+        }
+
+        let dx = mouseWorldPos.x - player.x;
+        let dy = mouseWorldPos.y - player.y;
+        const length = Math.hypot(dx, dy);
+        if (length < 1) {
+            dx = Math.cos(player.angle);
+            dy = Math.sin(player.angle);
+        } else {
+            dx /= length;
+            dy /= length;
+        }
+
+        projectiles.push({
+            type,
+            x: player.x + dx * 20,
+            y: player.y + dy * 20,
+            vx: dx * 520,
+            vy: dy * 520,
+            life: 1.8,
+            radius: type === 'stone' ? 7 : type === 'bomb' ? 10 : 8
+        });
+
+        window.soundEngine.playCoalPickup();
+        setWarning(type === 'stone'
+            ? "КАМЕНЬ БРОШЕН!"
+            : type === 'bomb'
+                ? "БОМБА БРОШЕНА!"
+                : "УГОЛЬ БРОШЕН!", 1000);
+        if (!context) this.updateHUD();
+    }
+
+    updateThrownItems(dt, context = null) {
+        const player = context ? context.player : this.player;
+        const maze = context ? context.maze : this.maze;
+        const monster = context ? context.monster : this.monster;
+        const projectiles = context ? context.projectiles : this.projectiles;
+        const setWarning = context ? context.setWarning : (text, duration) => this.setWarning(text, duration);
+        const landItem = context ? context.landItem : projectile => this.landThrownItem(projectile);
+        const explodeBomb = context ? context.explodeBomb : projectile => this.explodeBomb(projectile);
+        const bombHitsFurnace = context
+            ? projectile => this.tutorialFurnaceHit(projectile.x, projectile.y)
+            : projectile => this.bombHitsFurnace(projectile);
+        const depositCoal = context
+            ? projectile => context.depositCoal(projectile)
+            : projectile => this.depositThrownCoal(projectile);
+        if (this.throwRequested) {
+            this.throwRequested = false;
+            this.throwCarriedItem(context);
+        }
+
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+            const projectile = projectiles[i];
+            projectile.life -= dt;
+
+            const nextX = projectile.x + projectile.vx * dt;
+            const nextY = projectile.y + projectile.vy * dt;
+            const fragileDestroyed = maze.destroyFragileWallAt(nextX, nextY, projectile.radius);
+            if (fragileDestroyed > 0) {
+                if (!context) this.shakeAmount = Math.max(this.shakeAmount, 5);
+                (context ? context.particles : this.particleSystem).emitLevelExplosion(nextX, nextY);
+                setWarning("ХРУПКАЯ СТЕНА РАЗРУШЕНА!", 1400);
+            }
+            if (projectile.type === 'bomb' && bombHitsFurnace({
+                ...projectile,
+                x: nextX,
+                y: nextY
+            })) {
+                projectile.x = nextX;
+                projectile.y = nextY;
+                if (context) context.hitFurnace();
+                else this.loseFromDestroyedFurnace();
+                projectiles.splice(i, 1);
+                continue;
+            }
+            if (projectile.type === 'bomb') {
+                const hitWall = maze.checkCollision(
+                    nextX,
+                    nextY,
+                    projectile.radius,
+                    'projectile',
+                    projectile.x,
+                    projectile.y
+                );
+                if (projectile.life <= 0 || hitWall) {
+                    projectile.x = nextX;
+                    projectile.y = nextY;
+                    projectile.life = 0;
+                    projectile.exploded = true;
+                    explodeBomb(projectile);
+                } else {
+                    projectile.x = nextX;
+                    projectile.y = nextY;
+                }
+                if (projectile.exploded) {
+                    projectiles.splice(i, 1);
+                    continue;
+                }
+            }
+            if (projectile.type === 'coal') {
+                const furnaceHit = depositCoal({
+                    ...projectile,
+                    x: nextX,
+                    y: nextY
+                });
+                if (furnaceHit) {
+                    projectile.life = 0;
+                    projectile.depositedInFurnace = true;
+                }
+            }
+            if (projectile.depositedInFurnace) {
+                projectiles.splice(i, 1);
+                continue;
+            }
+            if (maze.checkCollision(nextX, nextY, projectile.radius, 'projectile', projectile.x, projectile.y)) {
+                landItem(projectile);
+                projectile.life = 0;
+                projectile.landed = true;
+            } else {
+                projectile.x = nextX;
+                projectile.y = nextY;
+            }
+
+            if (monster && Math.hypot(projectile.x - monster.x, projectile.y - monster.y) < monster.radius + projectile.radius) {
+                projectile.life = 0;
+                projectile.hitMonster = true;
+                if (projectile.type === 'bomb') {
+                    projectile.exploded = true;
+                    explodeBomb(projectile);
+                } else {
+                    monster.stun(setWarning);
+                }
+            }
+
+            if (projectile.life <= 0 &&
+                projectile.landed !== true &&
+                projectile.hitMonster !== true &&
+                !maze.checkCollision(projectile.x, projectile.y, projectile.radius, 'projectile')) {
+                landItem(projectile);
+            }
+            if (projectile.life <= 0) {
+                projectiles.splice(i, 1);
+            }
+        }
+    }
+
     update(dt) {
+        if (this.state === 'TUTORIAL') {
+            this.updateTutorial(dt);
+            return;
+        }
         if (this.state !== 'PLAYING') return;
 
         // Camera shake decay
@@ -731,6 +1478,7 @@ class Game {
         this.player.update(dt, this.getPlayerInput(), this.mouseWorldPos, this.maze, this.particleSystem);
         this.monster.update(dt, this.player, this.maze, this.particleSystem, (t, d) => this.setWarning(t, d));
         this.particleSystem.update(dt);
+        this.updateThrownItems(dt);
 
         this.updateSpikeTraps(dt);
         if (this.leverActivationRequested) {
@@ -811,8 +1559,10 @@ class Game {
         // --- Interactions ---
         // 1. Pick Coal
         const carriedCoalCount = this.player.coalCount;
+        const carriedStoneCount = this.player.stoneCount;
+        const carriedBombCount = this.player.bombCount;
         const coalCapacity = 1 + this.player.pocketUpgradeCount;
-        if (carriedCoalCount < coalCapacity) {
+        if (carriedCoalCount + carriedStoneCount + carriedBombCount < coalCapacity) {
             for (const coal of this.maze.coalNodes) {
                 if (coal.active) {
                     const coalWorldX = (coal.x + 0.5) * this.maze.tileSize;
@@ -834,6 +1584,80 @@ class Game {
                             break;
                         }
                     }
+                }
+            }
+        }
+
+        // Pick up throw stones. They use the same backpack slot as coal.
+        if (this.player.coalCount + this.player.stoneCount + this.player.bombCount < coalCapacity) {
+            for (const stone of this.maze.stoneNodes) {
+                if (!stone.active) continue;
+                const stoneWorldX = (stone.x + 0.5) * this.maze.tileSize;
+                const stoneWorldY = (stone.y + 0.5) * this.maze.tileSize;
+                const dist = Math.hypot(this.player.x - stoneWorldX, this.player.y - stoneWorldY);
+                if (dist < 32) {
+                    if (!this.player.isHiding) {
+                        stone.active = false;
+                        this.player.stoneCount++;
+                        window.soundEngine.playCoalPickup();
+                        this.setWarning(
+                            `КАМЕНЬ ПОДОБРАН! СЛОТОВ: ${this.player.coalCount + this.player.stoneCount + this.player.bombCount}/${coalCapacity}`,
+                            2000
+                        );
+                        this.updateHUD();
+                        break;
+                    }
+                }
+            }
+
+            if (this.player.coalCount + this.player.stoneCount + this.player.bombCount < coalCapacity) {
+                for (const bomb of this.maze.bombNodes) {
+                    if (!bomb.active) continue;
+                    const bombWorldX = (bomb.x + 0.5) * this.maze.tileSize;
+                    const bombWorldY = (bomb.y + 0.5) * this.maze.tileSize;
+                    const dist = Math.hypot(this.player.x - bombWorldX, this.player.y - bombWorldY);
+                    if (dist < 32 && !this.player.isHiding) {
+                        bomb.active = false;
+                        this.player.bombCount++;
+                        window.soundEngine.playCoalPickup();
+                        this.setWarning(
+                            `БОМБА ПОДОБРАНА! СЛОТОВ: ${this.player.coalCount + this.player.stoneCount + this.player.bombCount}/${coalCapacity}`,
+                            2000
+                        );
+                        this.updateHUD();
+                        break;
+                    }
+                }
+            }
+
+            // Pick up items thrown onto the ground
+            if (this.player.coalCount + this.player.stoneCount + this.player.bombCount < coalCapacity) {
+                for (let i = this.droppedItems.length - 1; i >= 0; i--) {
+                    const item = this.droppedItems[i];
+                    const dist = Math.hypot(
+                        this.player.x - item.x,
+                        this.player.y - item.y
+                    );
+                    if (dist >= 32) continue;
+
+                    if (this.player.isHiding) {
+                        this.setWarning(`⚠️ ТЫ В ТЕНЯХ: НЕЛЬЗЯ ПОДНИМАТЬ ПРЕДМЕТЫ (ОТПУСТИ ${this.keyName(this.bindings.hide[0])})!`, 1200);
+                        break;
+                    }
+
+                    if (item.type === 'stone') {
+                        this.player.stoneCount++;
+                        this.setWarning("КАМЕНЬ ПОДОБРАН С ЗЕМЛИ!", 1400);
+                    } else {
+                        this.player.coalCount++;
+                        this.setWarning("УГОЛЬ ПОДОБРАН С ЗЕМЛИ!", 1400);
+                    }
+
+                    this.droppedItems.splice(i, 1);
+                    window.soundEngine.playCoalPickup();
+                    this.updateHUD();
+
+                    if (this.player.coalCount + this.player.stoneCount + this.player.bombCount >= coalCapacity) break;
                 }
             }
         }
@@ -1056,6 +1880,11 @@ class Game {
         window.soundEngine.setChaseIntensity(0);
         window.soundEngine.playJumpscare();
 
+        const h2 = this.dom.gameoverModal.querySelector('h2');
+        const p = this.dom.gameoverModal.querySelector('p');
+        if (h2) h2.textContent = 'МОНСТР ПОЙМАЛ ВАС';
+        if (p) p.textContent = 'Огонь в печи угас, и тень поглотила вашу душу...';
+
         // Show terrifying jumpscare overlay with roaring image
         if (this.dom.jumpscareOverlay) {
             this.dom.jumpscareOverlay.classList.add('active');
@@ -1165,8 +1994,188 @@ class Game {
         this.dom.victoryModal.classList.remove('hidden');
     }
 
+    renderTutorial() {
+        const canvas = this.dom.tutorialCanvas;
+        const ctx = canvas.getContext('2d');
+        const t = this.tutorial;
+        if (!t) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#08050b';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        for (let y = 0; y < 13; y++) {
+            for (let x = 0; x < 13; x++) {
+                const px = x * t.tileSize;
+                const py = y * t.tileSize;
+                if (t.grid[y][x] === 1) {
+                    ctx.fillStyle = '#1b1021';
+                    ctx.fillRect(px, py, t.tileSize, t.tileSize);
+                    ctx.strokeStyle = '#09040d';
+                    ctx.strokeRect(px + 1, py + 1, t.tileSize - 2, t.tileSize - 2);
+                    ctx.fillStyle = '#2b1735';
+                    ctx.fillRect(px, py, t.tileSize, 3);
+                } else if (t.grid[y][x] === 2) {
+                    ctx.fillStyle = '#5a3028';
+                    ctx.fillRect(px, py, t.tileSize, t.tileSize);
+                    ctx.strokeStyle = '#b8644f';
+                    ctx.beginPath();
+                    ctx.moveTo(px + 8, py + 8);
+                    ctx.lineTo(px + 18, py + 17);
+                    ctx.lineTo(px + 12, py + 27);
+                    ctx.moveTo(px + 18, py + 17);
+                    ctx.lineTo(px + 34, py + 34);
+                    ctx.stroke();
+                } else {
+                    ctx.fillStyle = '#100914';
+                    ctx.fillRect(px, py, t.tileSize, t.tileSize);
+                    ctx.strokeStyle = '#1b1020';
+                    ctx.strokeRect(px, py, t.tileSize, t.tileSize);
+                }
+            }
+        }
+
+        if (t.visible.furnace) {
+            const fx = 11 * t.tileSize;
+            const fy = 11 * t.tileSize;
+            ctx.fillStyle = '#25100b';
+            ctx.fillRect(fx, fy, 2 * t.tileSize, 2 * t.tileSize);
+            ctx.strokeStyle = '#ff5500';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(fx + 4, fy + 4, 2 * t.tileSize - 8, 2 * t.tileSize - 8);
+            ctx.fillStyle = '#b84718';
+            ctx.fillRect(fx + 14, fy + 14, 68, 68);
+            ctx.fillStyle = '#ffb000';
+            ctx.shadowBlur = 18;
+            ctx.shadowColor = '#ff5500';
+            ctx.beginPath();
+            ctx.moveTo(fx + 48, fy + 74);
+            ctx.quadraticCurveTo(fx + 28, fy + 48, fx + 48, fy + 28);
+            ctx.quadraticCurveTo(fx + 68, fy + 48, fx + 48, fy + 74);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        const drawNode = (item, color, glow, drawShape) => {
+            if (!item.active) return;
+            const x = (item.x + 0.5) * t.tileSize;
+            const y = (item.y + 0.5) * t.tileSize;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = glow;
+            ctx.fillStyle = color;
+            drawShape(ctx);
+            ctx.restore();
+        };
+
+        t.coalNodes.forEach(item => drawNode(item, '#171719', '#ff5500', ctx => {
+            ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#ff5500';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(-5,-3); ctx.lineTo(2,1); ctx.lineTo(6,-4); ctx.stroke();
+        }));
+        t.stoneNodes.forEach(item => drawNode(item, '#9aa8ad', '#d6eff5', ctx => {
+            ctx.beginPath(); ctx.moveTo(-9, 7); ctx.lineTo(-5,-8); ctx.lineTo(7,-6); ctx.lineTo(9,6); ctx.closePath(); ctx.fill();
+        }));
+        t.bombNodes.forEach(item => drawNode(item, '#202020', '#ff5500', ctx => {
+            ctx.beginPath(); ctx.arc(0, 2, 10, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#a16b46';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(3,-7); ctx.quadraticCurveTo(7,-13,11,-10); ctx.stroke();
+            ctx.fillStyle = '#ffcc00';
+            ctx.beginPath(); ctx.arc(11,-10,2.5,0,Math.PI*2); ctx.fill();
+        }));
+
+        if (t.visible.upgrade && t.upgrade.active) {
+            drawNode({ ...t.upgrade, active: true }, '#66c84d', '#98ff78', ctx => {
+                ctx.fillRect(-10, -10, 20, 20);
+            });
+        }
+
+        if (t.visible.portal) for (const portal of t.portals) {
+            const x = (portal.x + 0.5) * t.tileSize;
+            const y = (portal.y + 0.5) * t.tileSize;
+            ctx.strokeStyle = '#a64cff';
+            ctx.shadowBlur = 14;
+            ctx.shadowColor = '#a64cff';
+            ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+
+        if (t.visible.trap) {
+            const trapX = (t.trap.x + 0.5) * t.tileSize;
+            const trapY = (t.trap.y + 0.5) * t.tileSize;
+            ctx.fillStyle = t.trap.raised ? '#c7a25a' : '#55505a';
+            ctx.beginPath(); ctx.arc(trapX, trapY, 12, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = t.trap.raised ? '#ffe19a' : '#77727a';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            for (let i=0;i<8;i++) {
+                const a=i*Math.PI/4;
+                ctx.beginPath(); ctx.moveTo(trapX+Math.cos(a)*9,trapY+Math.sin(a)*9);
+                ctx.lineTo(trapX+Math.cos(a)*16,trapY+Math.sin(a)*16); ctx.stroke();
+            }
+
+            const leverX = (t.lever.x + 0.5) * t.tileSize;
+            const leverY = (t.lever.y + 0.5) * t.tileSize;
+            ctx.fillStyle = '#b58b49';
+            ctx.beginPath(); ctx.arc(leverX, leverY, 11, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#e6d0a1';
+            ctx.save();
+            ctx.translate(leverX, leverY);
+            ctx.rotate(t.trap.raised ? 0.7 : -0.7);
+            ctx.fillRect(-2,-16,4,16);
+            ctx.restore();
+        }
+
+        for (const item of t.dropped) {
+            ctx.fillStyle = item.type === 'stone' ? '#9aa8ad' : item.type === 'bomb' ? '#202020' : '#171719';
+            ctx.beginPath(); ctx.arc(item.x, item.y, item.type === 'bomb' ? 10 : 8, 0, Math.PI * 2); ctx.fill();
+        }
+
+        for (const p of t.projectiles) {
+            ctx.fillStyle = p.type === 'stone' ? '#9aa8ad' : p.type === 'bomb' ? '#202020' : '#171719';
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
+        }
+
+        t.particles.draw(ctx);
+        t.player.draw(ctx);
+
+        if (t.visible.monster) {
+            t.monster.draw(ctx);
+        }
+
+        ctx.fillStyle = '#e0d0c0';
+        ctx.font = '16px Roboto';
+        ctx.fillText(`Рюкзак: камень ${t.inventory.stone} | уголь ${t.inventory.coal} | бомба ${t.inventory.bomb}`, 12, 20);
+        ctx.fillText(`Уголь в печи: ${t.coalInFurnace}`, 12, 42);
+        ctx.fillText(t.monster.stunTimer > 0
+            ? `Монстр оглушён: ${t.monster.stunTimer.toFixed(1)}с`
+            : 'Монстр активен', 12, 64);
+
+        if (t.failureMessage) {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#ff6a3d';
+            ctx.font = 'bold 22px Roboto';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(t.failureMessage, canvas.width / 2, canvas.height / 2 - 12, canvas.width - 40);
+            ctx.fillStyle = '#f3e7d8';
+            ctx.font = '15px Roboto';
+            ctx.fillText('Сбросьте карту или перейдите к следующему шагу.', canvas.width / 2, canvas.height / 2 + 24);
+            ctx.textAlign = 'start';
+            ctx.textBaseline = 'alphabetic';
+        }
+    }
+
     // --- RENDER PIPELINE ---
     render() {
+        if (this.state === 'TUTORIAL') {
+            this.renderTutorial();
+            return;
+        }
         this.ctx.fillStyle = '#030105';
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
@@ -1190,6 +2199,10 @@ class Game {
 
         // 5. Coal Nodes
         this.renderCoalNodes(this.ctx);
+        this.renderStoneNodes(this.ctx);
+        this.renderBombNodes(this.ctx);
+        this.renderDroppedItems(this.ctx);
+        this.renderThrownItems(this.ctx);
 
         // 6. Extra Pockets Upgrade
         this.renderPocketUpgrades(this.ctx);
@@ -1367,9 +2380,12 @@ class Game {
                 const px = x * ts;
                 const py = y * ts;
 
-                if (this.maze.grid[y][x] === 1) {
+                if (this.maze.grid[y][x] === 1 || this.maze.grid[y][x] === 2) {
+                    const fragile = this.maze.grid[y][x] === 2;
                     // Dungeon Stone Wall
-                    ctx.fillStyle = this.highContrastWalls ? '#77717d' : '#180f1e';
+                    ctx.fillStyle = fragile
+                        ? (this.highContrastWalls ? '#9a7068' : '#5a3028')
+                        : (this.highContrastWalls ? '#77717d' : '#180f1e');
                     ctx.fillRect(px, py, ts, ts);
 
                     // Wall Brick Details
@@ -1380,6 +2396,18 @@ class Game {
                     // Highlight top edge
                     ctx.fillStyle = this.highContrastWalls ? '#f5e8c9' : '#2b1735';
                     ctx.fillRect(px, py, ts, 3);
+
+                    if (fragile) {
+                        ctx.strokeStyle = this.highContrastWalls ? '#ffb199' : '#b8644f';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(px + 8, py + 8);
+                        ctx.lineTo(px + 18, py + 17);
+                        ctx.lineTo(px + 12, py + 27);
+                        ctx.moveTo(px + 18, py + 17);
+                        ctx.lineTo(px + 34, py + 34);
+                        ctx.stroke();
+                    }
                 } else {
                     const room = this.maze.isRoomFloor(x, y);
                     if (room) {
@@ -1633,6 +2661,141 @@ class Game {
             ctx.restore();
 
             ctx.shadowBlur = 0;
+            ctx.restore();
+        }
+    }
+
+    renderDroppedItems(ctx) {
+        const now = performance.now() * 0.004;
+        for (const item of this.droppedItems) {
+            ctx.save();
+            ctx.translate(item.x, item.y);
+            ctx.rotate(Math.sin(now + item.x) * 0.12);
+            ctx.shadowBlur = 7;
+            if (item.type === 'stone') {
+                ctx.fillStyle = '#9aa8ad';
+                ctx.shadowColor = '#d6eff5';
+                ctx.beginPath();
+                ctx.moveTo(-8, 5);
+                ctx.lineTo(-5, -6);
+                ctx.lineTo(5, -7);
+                ctx.lineTo(9, 3);
+                ctx.closePath();
+                ctx.fill();
+            } else {
+                ctx.fillStyle = '#171719';
+                ctx.shadowColor = '#ff5500';
+                ctx.beginPath();
+                ctx.arc(0, 0, 8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ff5500';
+                ctx.beginPath();
+                ctx.moveTo(-4, -2);
+                ctx.lineTo(4, 3);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+    }
+
+    renderBombNodes(ctx) {
+        const ts = this.maze.tileSize;
+        const now = performance.now() * 0.004;
+
+        for (const bomb of this.maze.bombNodes) {
+            if (!bomb.active) continue;
+            const cx = (bomb.x + 0.5) * ts;
+            const cy = (bomb.y + 0.5) * ts + Math.sin(now + bomb.floatOffset) * 3;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.fillStyle = '#202020';
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = '#ff3b00';
+            ctx.beginPath();
+            ctx.arc(0, 2, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#a16b46';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(3, -7);
+            ctx.quadraticCurveTo(7, -13, 11, -10);
+            ctx.stroke();
+            ctx.fillStyle = '#ffcc00';
+            ctx.beginPath();
+            ctx.arc(11, -10, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    renderStoneNodes(ctx) {
+        const ts = this.maze.tileSize;
+        const now = performance.now() * 0.003;
+
+        for (const stone of this.maze.stoneNodes) {
+            if (!stone.active) continue;
+            const cx = (stone.x + 0.5) * ts;
+            const cy = (stone.y + 0.5) * ts + Math.sin(now + stone.floatOffset) * 3;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(Math.sin(now + stone.floatOffset) * 0.2);
+            ctx.fillStyle = '#8d9ba3';
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = '#d0edf5';
+            ctx.beginPath();
+            ctx.moveTo(-9, 5);
+            ctx.lineTo(-6, -7);
+            ctx.lineTo(5, -9);
+            ctx.lineTo(10, 1);
+            ctx.lineTo(5, 9);
+            ctx.lineTo(-5, 8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    renderThrownItems(ctx) {
+        for (const projectile of this.projectiles) {
+            ctx.save();
+            ctx.translate(projectile.x, projectile.y);
+            ctx.shadowBlur = 8;
+            if (projectile.type === 'bomb') {
+                ctx.fillStyle = '#202020';
+                ctx.shadowColor = '#ff5500';
+                ctx.beginPath();
+                ctx.arc(0, 0, projectile.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#a16b46';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(3, -8);
+                ctx.quadraticCurveTo(7, -14, 11, -11);
+                ctx.stroke();
+            } else if (projectile.type === 'stone') {
+                ctx.fillStyle = '#9aa8ad';
+                ctx.shadowColor = '#d6eff5';
+                ctx.beginPath();
+                ctx.moveTo(-7, 5);
+                ctx.lineTo(-4, -6);
+                ctx.lineTo(6, -5);
+                ctx.lineTo(8, 4);
+                ctx.closePath();
+                ctx.fill();
+            } else {
+                ctx.fillStyle = '#171719';
+                ctx.shadowColor = '#ff5500';
+                ctx.beginPath();
+                ctx.arc(0, 0, projectile.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ff5500';
+                ctx.beginPath();
+                ctx.moveTo(-4, -2);
+                ctx.lineTo(4, 3);
+                ctx.stroke();
+            }
             ctx.restore();
         }
     }

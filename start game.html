@@ -140,6 +140,9 @@
                     <button id="controls-open-btn" class="spooky-btn controls-open-btn" type="button" aria-haspopup="dialog" aria-controls="controls-modal" aria-expanded="false">
                         УПРАВЛЕНИЕ
                     </button>
+                    <button id="tutorial-open-btn" class="spooky-btn controls-open-btn" type="button">
+                        ИНТЕРАКТИВНЫЙ ТУТОРИАЛ
+                    </button>
                     <button id="start-btn" class="spooky-btn">ВОЙТИ ВО МРАК</button>
                     <p id="save-status" class="save-status" role="status">Прогресс и настройки сохраняются в этом браузере.</p>
                 </div>
@@ -194,6 +197,10 @@
                         <span>Переключить шипы у рычага</span>
                         <button class="key-badge key-binding" type="button" data-action="activateLever" data-index="0"></button>
                     </div>
+                    <div class="binding-row">
+                        <span>Бросить камень или уголь</span>
+                        <button class="key-badge key-binding" type="button" data-action="throwItem" data-index="0"></button>
+                    </div>
                     <div class="binding-row binding-help">
                         <span>Ловушка срабатывает сразу при наступании. Чтобы захватить сработавшую ловушку монстра или перезарядить свою, стойте на разряженной ловушке и удерживайте клавишу активации 2 секунды.</span>
                     </div>
@@ -206,6 +213,32 @@
                 </div>
                 <p id="controls-status" class="controls-status" aria-live="polite">Нажмите на клавишу, затем нажмите новую кнопку. Настройки сохраняются в браузере.</p>
                 <button id="controls-close-btn" class="spooky-btn" type="button">НАЗАД В МЕНЮ</button>
+            </div>
+        </div>
+
+        <!-- MODAL: Interactive Tutorial -->
+        <div id="tutorial-modal" class="modal-overlay tutorial-modal hidden" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+            <div class="tutorial-content">
+                <div class="tutorial-header">
+                    <div>
+                        <h1 id="tutorial-title">ИНТЕРАКТИВНЫЙ ТУТОРИАЛ</h1>
+                        <p id="tutorial-progress">ШАГ 1 ИЗ 10</p>
+                    </div>
+                    <button id="tutorial-reset-btn" class="spooky-btn" type="button">СБРОСИТЬ КАРТУ</button>
+                </div>
+                <div class="tutorial-layout">
+                    <canvas id="tutorial-canvas" width="624" height="624"></canvas>
+                    <aside class="tutorial-panel">
+                        <h2 id="tutorial-step-title"></h2>
+                        <p id="tutorial-step-text"></p>
+                        <div id="tutorial-task" class="tutorial-task"></div>
+                        <div class="tutorial-actions">
+                            <button id="tutorial-prev-btn" class="spooky-btn" type="button">НАЗАД</button>
+                            <button id="tutorial-next-btn" class="spooky-btn" type="button">ДАЛЬШЕ</button>
+                            <button id="tutorial-close-btn" class="spooky-btn" type="button">ВЫЙТИ</button>
+                        </div>
+                    </aside>
+                </div>
             </div>
         </div>
 

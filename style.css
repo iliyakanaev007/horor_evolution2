@@ -486,6 +486,104 @@ body, html {
     color: #d8c8b8;
 }
 
+.tutorial-modal {
+    z-index: 70;
+}
+
+.tutorial-content {
+    width: min(1120px, calc(100vw - 32px));
+    max-height: calc(100vh - 24px);
+    padding: 20px;
+    border: 3px solid #ff5500;
+    border-radius: 18px;
+    background: linear-gradient(145deg, #160820, #09020e);
+    box-shadow: 0 0 60px rgba(255,85,0,.55);
+}
+
+.tutorial-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.tutorial-header h1 {
+    font-family: 'Creepster', cursive;
+    color: #ff6600;
+    font-size: clamp(24px, 4vw, 42px);
+}
+
+.tutorial-header p {
+    color: #cdb59f;
+}
+
+.tutorial-layout {
+    display: grid;
+    grid-template-columns: minmax(420px, 624px) 1fr;
+    gap: 18px;
+}
+
+#tutorial-canvas {
+    width: min(624px, calc(100vh - 150px), 58vw);
+    height: min(624px, calc(100vh - 150px), 58vw);
+    border: 2px solid #4d294f;
+    background: #08050b;
+}
+
+.tutorial-panel {
+    min-width: 270px;
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    padding: 16px;
+    border: 1px solid #6d3d21;
+    border-radius: 10px;
+    background: rgba(4,2,7,.75);
+}
+
+.tutorial-panel h2 {
+    color: #ff9933;
+    font-size: 24px;
+    margin-bottom: 10px;
+}
+
+.tutorial-panel p {
+    line-height: 1.55;
+}
+
+.tutorial-task {
+    margin: auto 0 14px;
+    padding: 12px;
+    color: #dfffc9;
+    border-left: 3px solid #78b84a;
+    background: rgba(75,130,49,.12);
+}
+
+.tutorial-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.tutorial-actions .spooky-btn {
+    flex: 1;
+    font-size: 13px;
+}
+
+@media (max-width: 900px) {
+    .tutorial-layout {
+        grid-template-columns: 1fr;
+    }
+    #tutorial-canvas {
+        width: min(624px, calc(100vw - 54px));
+        height: min(624px, calc(100vw - 54px));
+        max-height: 48vh;
+    }
+    .tutorial-panel {
+        max-height: 34vh;
+        overflow-y: auto;
+    }
+}
+
 .start-modal-content {
     display: grid;
     grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.9fr);

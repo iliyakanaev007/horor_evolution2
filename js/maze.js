@@ -9,6 +9,8 @@ class Maze {
         this.furnacePos = { x: 0, y: 0, w: 2, h: 2 }; // grid coords
         this.rooms = []; // [{ id, rx, ry, w: 3, h: 3, cx, cy, type: 'coal'|'teleport'|'upgrade' }]
         this.coalNodes = []; // {x, y, active: true, roomId} in grid coords
+        this.stoneNodes = []; // {x, y, active: true, roomId} in grid coords
+        this.bombNodes = []; // {x, y, active: true, roomId} in grid coords
         this.upgradeNodes = []; // {x, y, active: true, roomId} in grid coords
         this.teleports = []; // [{ id, roomId, x, y, worldX, worldY, targetIndex, color, glow, name, pairId }]
         this.traps = []; // {x, y, worldX, worldY, armed, owner, claimProgress, capturedByPlayer}
@@ -85,9 +87,29 @@ class Maze {
 
         this.generateTraps(Math.max(3, Math.floor(this.cols / 9)));
         this.generateSpikeTraps(Math.max(2, Math.floor(this.cols / 10)), Math.max(2, Math.floor(this.cols / 13)));
+        this.generateFragileWalls();
 
         // Place Jack-o'-lanterns & Props (avoiding coal and teleport centers)
         this.spawnDecorations();
+    }
+
+    generateFragileWalls() {
+        const furnaceMinX = this.furnacePos.x - 2;
+        const furnaceMaxX = this.furnacePos.x + this.furnacePos.w + 1;
+        const furnaceMinY = this.furnacePos.y - 2;
+        const furnaceMaxY = this.furnacePos.y + this.furnacePos.h + 1;
+
+        for (let y = 2; y < this.rows - 2; y++) {
+            for (let x = 2; x < this.cols - 2; x++) {
+                if (this.grid[y][x] !== 1) continue;
+                if (x >= furnaceMinX && x <= furnaceMaxX &&
+                    y >= furnaceMinY && y <= furnaceMaxY) continue;
+                if (this.isRoomFloor(x, y)) continue;
+                if (Math.random() < 0.10) {
+                    this.grid[y][x] = 2;
+                }
+            }
+        }
     }
 
     generateSpikeTraps(automaticCount, leverCount) {
@@ -98,6 +120,8 @@ class Maze {
         const startY = Math.floor(this.rows / 2) + 2;
         const occupied = (x, y) =>
             this.coalNodes.some(node => node.x === x && node.y === y) ||
+            this.stoneNodes.some(node => node.x === x && node.y === y) ||
+            this.bombNodes.some(node => node.x === x && node.y === y) ||
             this.upgradeNodes.some(node => node.x === x && node.y === y) ||
             this.teleports.some(node => node.x === x && node.y === y) ||
             this.traps.some(trap => trap.x === x && trap.y === y) ||
@@ -113,14 +137,24 @@ class Maze {
             }
         }
 
+        const distantLeverCandidates = candidates
+            .filter(candidate => Math.hypot(candidate.x - startX, candidate.y - startY) >= 8)
+            .sort((a, b) => {
+                const aDist = Math.hypot(a.x - startX, a.y - startY);
+                const bDist = Math.hypot(b.x - startX, b.y - startY);
+                return bDist - aDist;
+            });
+        const distantLever = distantLeverCandidates[0] || candidates[0];
+        if (distantLever) {
+            this.levers.push({
+                ...distantLever,
+                worldX: (distantLever.x + 0.5) * this.tileSize,
+                worldY: (distantLever.y + 0.5) * this.tileSize,
+                trapId: null
+            });
+        }
+
         candidates.sort(() => Math.random() - 0.5);
-        const leverStart = {
-            x: startX,
-            y: startY,
-            worldX: (startX + 0.5) * this.tileSize,
-            worldY: (startY + 0.5) * this.tileSize
-        };
-        this.levers.push({ ...leverStart, trapId: null });
 
         const placeTrap = (kind, candidate) => {
             const id = this.spikeTraps.length;
@@ -244,10 +278,14 @@ class Maze {
     generateRoomsAndContents(coalCount, upgradeCount = 1, portalCount = this.cols >= 27 ? 4 : 2) {
         this.rooms = [];
         this.coalNodes = [];
+        this.stoneNodes = [];
+        this.bombNodes = [];
         this.upgradeNodes = [];
         this.teleports = [];
 
-        const totalRoomsNeeded = coalCount + portalCount + upgradeCount;
+        const stoneCount = Math.max(1, Math.floor(coalCount / 5));
+        const bombCount = 1;
+        const totalRoomsNeeded = coalCount + stoneCount + bombCount + portalCount + upgradeCount;
 
         const furnaceCenter = {
             x: this.furnacePos.x + this.furnacePos.w / 2,
@@ -330,8 +368,34 @@ class Maze {
             });
         }
 
-        for (let i = 0; i < upgradeCount && coalCount + i < shuffledRooms.length; i++) {
-            const upgradeRoom = shuffledRooms[coalCount + i];
+        // A few rooms contain throw stones. Stones share the backpack slots with coal.
+        for (let i = 0; i < stoneCount && coalCount + i < shuffledRooms.length; i++) {
+            const stoneRoom = shuffledRooms[coalCount + i];
+            stoneRoom.type = 'stone';
+            this.stoneNodes.push({
+                x: stoneRoom.cx,
+                y: stoneRoom.cy,
+                active: true,
+                floatOffset: Math.random() * Math.PI * 2,
+                roomId: stoneRoom.id
+            });
+        }
+
+        // Bomb rooms contain a throwable bomb.
+        const bombRoom = shuffledRooms[coalCount + stoneCount];
+        if (bombRoom) {
+            bombRoom.type = 'bomb';
+            this.bombNodes.push({
+                x: bombRoom.cx,
+                y: bombRoom.cy,
+                active: true,
+                floatOffset: Math.random() * Math.PI * 2,
+                roomId: bombRoom.id
+            });
+        }
+
+        for (let i = 0; i < upgradeCount && coalCount + stoneCount + bombCount + i < shuffledRooms.length; i++) {
+            const upgradeRoom = shuffledRooms[coalCount + stoneCount + bombCount + i];
             upgradeRoom.type = 'upgrade';
             this.upgradeNodes.push({
                 x: upgradeRoom.cx,
@@ -342,7 +406,7 @@ class Maze {
         }
 
         // Remaining rooms get TELEPORTS (paired up)
-        const teleportRooms = shuffledRooms.slice(coalCount + upgradeCount);
+        const teleportRooms = shuffledRooms.slice(coalCount + stoneCount + bombCount + upgradeCount);
         const pairsCount = Math.floor(teleportRooms.length / 2);
 
         const portalStyles = [
@@ -432,14 +496,18 @@ class Maze {
                 if (this.grid[y][x] === 0) {
                     // Do not spawn decorations on coal nodes or teleports
                     if (this.coalNodes.some(c => c.x === x && c.y === y)) continue;
+                    if (this.stoneNodes.some(s => s.x === x && s.y === y)) continue;
+                    if (this.bombNodes.some(b => b.x === x && b.y === y)) continue;
                     if (this.upgradeNodes.some(u => u.x === x && u.y === y)) continue;
                     if (this.teleports.some(t => t.x === x && t.y === y)) continue;
                     if (this.spikeTraps.some(trap => trap.x === x && trap.y === y)) continue;
                     if (this.levers.some(lever => lever.x === x && lever.y === y)) continue;
 
                     // Check if adjacent to a wall
-                    const nearWall = (this.grid[y-1][x] === 1 || this.grid[y+1][x] === 1 || 
-                                      this.grid[y][x-1] === 1 || this.grid[y][x+1] === 1);
+                    const nearWall = (this.grid[y-1][x] === 1 || this.grid[y-1][x] === 2 ||
+                                      this.grid[y+1][x] === 1 || this.grid[y+1][x] === 2 ||
+                                      this.grid[y][x-1] === 1 || this.grid[y][x-1] === 2 ||
+                                      this.grid[y][x+1] === 1 || this.grid[y][x+1] === 2);
                     if (nearWall) {
                         const rand = Math.random();
                         if (rand < 0.04) {
@@ -449,7 +517,10 @@ class Maze {
                             if (!tooCloseToTorch) {
                                 const adjacentWalls = [
                                     [0, -1], [1, 0], [0, 1], [-1, 0]
-                                ].filter(([dx, dy]) => this.grid[y + dy][x + dx] === 1);
+                                ].filter(([dx, dy]) =>
+                                    this.grid[y + dy][x + dx] === 1 ||
+                                    this.grid[y + dy][x + dx] === 2
+                                );
                                 const [wallX, wallY] = adjacentWalls[Math.floor(Math.random() * adjacentWalls.length)];
                                 this.wallLanterns.push({
                                     x,
@@ -487,7 +558,48 @@ class Maze {
             gy >= this.furnacePos.y && gy < this.furnacePos.y + this.furnacePos.h) {
             return true;
         }
-        return this.grid[gy][gx] === 1;
+        return this.grid[gy][gx] === 1 || this.grid[gy][gx] === 2;
+    }
+
+    destroyFragileWallAt(worldX, worldY, radius = 8) {
+        let destroyed = 0;
+        const minGx = Math.floor((worldX - radius) / this.tileSize);
+        const maxGx = Math.floor((worldX + radius) / this.tileSize);
+        const minGy = Math.floor((worldY - radius) / this.tileSize);
+        const maxGy = Math.floor((worldY + radius) / this.tileSize);
+
+        for (let gy = minGy; gy <= maxGy; gy++) {
+            for (let gx = minGx; gx <= maxGx; gx++) {
+                if (gy < 0 || gy >= this.rows || gx < 0 || gx >= this.cols) continue;
+                if (this.grid[gy][gx] === 2) {
+                    this.grid[gy][gx] = 0;
+                    destroyed++;
+                }
+            }
+        }
+        return destroyed;
+    }
+
+    destroyWallsInRadius(worldX, worldY) {
+        const centerX = Math.floor(worldX / this.tileSize);
+        const centerY = Math.floor(worldY / this.tileSize);
+        let destroyed = 0;
+
+        for (let gy = centerY - 1; gy <= centerY + 1; gy++) {
+            for (let gx = centerX - 1; gx <= centerX + 1; gx++) {
+                if (gx <= 0 || gx >= this.cols - 1 ||
+                    gy <= 0 || gy >= this.rows - 1) continue;
+                if (gx >= this.furnacePos.x &&
+                    gx < this.furnacePos.x + this.furnacePos.w &&
+                    gy >= this.furnacePos.y &&
+                    gy < this.furnacePos.y + this.furnacePos.h) continue;
+                if (this.grid[gy][gx] === 1 || this.grid[gy][gx] === 2) {
+                    this.grid[gy][gx] = 0;
+                    destroyed++;
+                }
+            }
+        }
+        return destroyed;
     }
 
     // Circle vs wall collision

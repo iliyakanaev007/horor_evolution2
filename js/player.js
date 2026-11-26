@@ -29,6 +29,8 @@ class Player {
         
         // Inventory
         this.coalCount = 0;
+        this.stoneCount = 0;
+        this.bombCount = 0;
         this.pocketUpgradeCount = 0;
         
         // Lantern
@@ -48,6 +50,8 @@ class Player {
         this.y = y;
         this.stamina = this.maxStamina;
         this.coalCount = 0;
+        this.stoneCount = 0;
+        this.bombCount = 0;
         this.pocketUpgradeCount = 0;
         this.scentTrail = [];
         this.lanternActive = true;
@@ -273,6 +277,38 @@ class Player {
             ctx.beginPath();
             ctx.moveTo(this.radius * 0.7 - 2, coalY - 2);
             ctx.lineTo(this.radius * 0.7 + 2, coalY + 2);
+            ctx.stroke();
+        }
+
+        // Draw carried stone pieces
+        for (let i = 0; i < this.stoneCount; i++) {
+            const stoneY = 12 - i * 7;
+            ctx.fillStyle = '#9aa8ad';
+            ctx.shadowBlur = 5;
+            ctx.shadowColor = '#d6eff5';
+            ctx.beginPath();
+            ctx.moveTo(this.radius * 0.7 - 5, stoneY + 4);
+            ctx.lineTo(this.radius * 0.7 - 3, stoneY - 5);
+            ctx.lineTo(this.radius * 0.7 + 5, stoneY - 4);
+            ctx.lineTo(this.radius * 0.7 + 7, stoneY + 3);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // Draw carried bombs
+        for (let i = 0; i < this.bombCount; i++) {
+            const bombY = 19 - i * 9;
+            ctx.fillStyle = '#202020';
+            ctx.shadowBlur = 7;
+            ctx.shadowColor = '#ff5500';
+            ctx.beginPath();
+            ctx.arc(this.radius * 0.7, bombY, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#a16b46';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(this.radius * 0.7 + 3, bombY - 6);
+            ctx.lineTo(this.radius * 0.7 + 8, bombY - 10);
             ctx.stroke();
         }
 
