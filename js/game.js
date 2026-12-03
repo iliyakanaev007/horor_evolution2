@@ -447,6 +447,13 @@ class Game {
         window.addEventListener('resize', () => this.resize());
 
         window.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.code === 'KeyW') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
+        }, true);
+
+        window.addEventListener('keydown', (e) => {
             if (this.bindingCapture) {
                 e.preventDefault();
                 if (e.repeat) return;
