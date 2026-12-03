@@ -340,7 +340,7 @@ class Game {
             this.dom.startBtn.textContent = 'ПРОДОЛЖИТЬ: УРОВЕНЬ 6';
             this.dom.saveStatus.textContent = 'Сохранён уровень 6. Уголь в печи не сохраняется.';
         } else {
-            this.dom.startBtn.textContent = 'ВОЙТИ ВО МРАК';
+            this.dom.startBtn.textContent = 'НАЧАТЬ ИГРУ';
             this.dom.saveStatus.textContent = 'Уровни 1–5 начинаются заново. Продолжить можно только с уровня 6.';
         }
         if (this.storageWarning) {
