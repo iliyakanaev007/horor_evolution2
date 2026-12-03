@@ -7,11 +7,12 @@ class Maze {
         this.tileSize = tileSize;
         this.grid = []; // 0: floor, 1: wall
         this.furnacePos = { x: 0, y: 0, w: 2, h: 2 }; // grid coords
-        this.rooms = []; // [{ id, rx, ry, w: 3, h: 3, cx, cy, type: 'coal'|'teleport'|'upgrade' }]
+        this.rooms = []; // [{ id, rx, ry, w: 3, h: 3, cx, cy, type: 'coal'|'teleport'|'upgrade'|'map'|'compass' }]
         this.coalNodes = []; // {x, y, active: true, roomId} in grid coords
         this.stoneNodes = []; // {x, y, active: true, roomId} in grid coords
         this.bombNodes = []; // {x, y, active: true, roomId} in grid coords
         this.upgradeNodes = []; // {x, y, active: true, roomId} in grid coords
+        this.mapNodes = []; // {x, y, active: true, kind: 'map'|'compass', roomId}
         this.teleports = []; // [{ id, roomId, x, y, worldX, worldY, targetIndex, color, glow, name, pairId }]
         this.traps = []; // {x, y, worldX, worldY, armed, owner, claimProgress, capturedByPlayer}
         this.spikeTraps = [];
@@ -21,7 +22,7 @@ class Maze {
         this.props = []; // decorative {x, y, type: 'skull'|'web'}
     }
 
-    generate(coalCount = 4, upgradeCount = 1, portalCount = this.cols >= 27 ? 4 : 2) {
+    generate(coalCount = 4, upgradeCount = 1, portalCount = this.cols >= 27 ? 4 : 2, mapKind = 'map') {
         // Initialize grid full of walls
         this.grid = [];
         for (let y = 0; y < this.rows; y++) {
@@ -48,8 +49,6 @@ class Maze {
         }
 
         // Recursive backtracker maze carving starting around furnace room
-        const startX = midX > 2 ? midX - 2 : 1;
-        const startY = midY > 2 ? midY - 2 : 1;
         this.carvePassages(1, 1);
 
         // Ensure furnace room connects to surrounding maze
@@ -73,7 +72,7 @@ class Maze {
         }
 
         // Generate small rooms (coal will ONLY spawn in these rooms, and some rooms get teleports instead!)
-        this.generateRoomsAndContents(coalCount, upgradeCount, portalCount);
+        this.generateRoomsAndContents(coalCount, upgradeCount, portalCount, mapKind);
 
         // Borders must remain walls
         for (let x = 0; x < this.cols; x++) {
@@ -123,6 +122,7 @@ class Maze {
             this.stoneNodes.some(node => node.x === x && node.y === y) ||
             this.bombNodes.some(node => node.x === x && node.y === y) ||
             this.upgradeNodes.some(node => node.x === x && node.y === y) ||
+            this.mapNodes.some(node => node.x === x && node.y === y) ||
             this.teleports.some(node => node.x === x && node.y === y) ||
             this.traps.some(trap => trap.x === x && trap.y === y) ||
             this.spikeTraps.some(trap => trap.x === x && trap.y === y) ||
@@ -275,17 +275,19 @@ class Maze {
         }
     }
 
-    generateRoomsAndContents(coalCount, upgradeCount = 1, portalCount = this.cols >= 27 ? 4 : 2) {
+    generateRoomsAndContents(coalCount, upgradeCount = 1, portalCount = this.cols >= 27 ? 4 : 2, mapKind = 'map') {
         this.rooms = [];
         this.coalNodes = [];
         this.stoneNodes = [];
         this.bombNodes = [];
         this.upgradeNodes = [];
+        this.mapNodes = [];
         this.teleports = [];
 
         const stoneCount = Math.max(1, Math.floor(coalCount / 5));
         const bombCount = 1;
-        const totalRoomsNeeded = coalCount + stoneCount + bombCount + portalCount + upgradeCount;
+        const mapCount = 1;
+        const totalRoomsNeeded = coalCount + stoneCount + bombCount + upgradeCount + mapCount + portalCount;
 
         const furnaceCenter = {
             x: this.furnacePos.x + this.furnacePos.w / 2,
@@ -354,10 +356,17 @@ class Maze {
 
         // Shuffle rooms before distributing contents
         const shuffledRooms = [...this.rooms].sort(() => Math.random() - 0.5);
+        const playerStartX = (this.furnacePos.x + 1) * this.tileSize;
+        const playerStartY = (this.furnacePos.y + 3) * this.tileSize;
+        const mapRoom = [...shuffledRooms].sort((a, b) =>
+            Math.hypot(b.worldX - playerStartX, b.worldY - playerStartY) -
+            Math.hypot(a.worldX - playerStartX, a.worldY - playerStartY)
+        )[0];
+        const contentRooms = shuffledRooms.filter(room => room !== mapRoom);
 
         // First coalCount rooms get COAL
-        for (let i = 0; i < coalCount && i < shuffledRooms.length; i++) {
-            const room = shuffledRooms[i];
+        for (let i = 0; i < coalCount && i < contentRooms.length; i++) {
+            const room = contentRooms[i];
             room.type = 'coal';
             this.coalNodes.push({
                 x: room.cx,
@@ -369,8 +378,8 @@ class Maze {
         }
 
         // A few rooms contain throw stones. Stones share the backpack slots with coal.
-        for (let i = 0; i < stoneCount && coalCount + i < shuffledRooms.length; i++) {
-            const stoneRoom = shuffledRooms[coalCount + i];
+        for (let i = 0; i < stoneCount && coalCount + i < contentRooms.length; i++) {
+            const stoneRoom = contentRooms[coalCount + i];
             stoneRoom.type = 'stone';
             this.stoneNodes.push({
                 x: stoneRoom.cx,
@@ -382,7 +391,7 @@ class Maze {
         }
 
         // Bomb rooms contain a throwable bomb.
-        const bombRoom = shuffledRooms[coalCount + stoneCount];
+        const bombRoom = contentRooms[coalCount + stoneCount];
         if (bombRoom) {
             bombRoom.type = 'bomb';
             this.bombNodes.push({
@@ -394,8 +403,8 @@ class Maze {
             });
         }
 
-        for (let i = 0; i < upgradeCount && coalCount + stoneCount + bombCount + i < shuffledRooms.length; i++) {
-            const upgradeRoom = shuffledRooms[coalCount + stoneCount + bombCount + i];
+        for (let i = 0; i < upgradeCount && coalCount + stoneCount + bombCount + i < contentRooms.length; i++) {
+            const upgradeRoom = contentRooms[coalCount + stoneCount + bombCount + i];
             upgradeRoom.type = 'upgrade';
             this.upgradeNodes.push({
                 x: upgradeRoom.cx,
@@ -405,8 +414,19 @@ class Maze {
             });
         }
 
+        if (mapRoom) {
+            mapRoom.type = mapKind;
+            this.mapNodes.push({
+                x: mapRoom.cx,
+                y: mapRoom.cy,
+                active: true,
+                kind: mapKind,
+                roomId: mapRoom.id
+            });
+        }
+
         // Remaining rooms get TELEPORTS (paired up)
-        const teleportRooms = shuffledRooms.slice(coalCount + stoneCount + bombCount + upgradeCount);
+        const teleportRooms = contentRooms.slice(coalCount + stoneCount + bombCount + upgradeCount);
         const pairsCount = Math.floor(teleportRooms.length / 2);
 
         const portalStyles = [
@@ -499,6 +519,7 @@ class Maze {
                     if (this.stoneNodes.some(s => s.x === x && s.y === y)) continue;
                     if (this.bombNodes.some(b => b.x === x && b.y === y)) continue;
                     if (this.upgradeNodes.some(u => u.x === x && u.y === y)) continue;
+                    if (this.mapNodes.some(m => m.x === x && m.y === y)) continue;
                     if (this.teleports.some(t => t.x === x && t.y === y)) continue;
                     if (this.spikeTraps.some(trap => trap.x === x && trap.y === y)) continue;
                     if (this.levers.some(lever => lever.x === x && lever.y === y)) continue;
@@ -600,6 +621,14 @@ class Maze {
             }
         }
         return destroyed;
+    }
+
+    isWithinBlastArea(worldX, worldY, blastX, blastY) {
+        const gridX = Math.floor(worldX / this.tileSize);
+        const gridY = Math.floor(worldY / this.tileSize);
+        const centerX = Math.floor(blastX / this.tileSize);
+        const centerY = Math.floor(blastY / this.tileSize);
+        return Math.abs(gridX - centerX) <= 1 && Math.abs(gridY - centerY) <= 1;
     }
 
     // Circle vs wall collision

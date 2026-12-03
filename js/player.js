@@ -32,6 +32,8 @@ class Player {
         this.stoneCount = 0;
         this.bombCount = 0;
         this.pocketUpgradeCount = 0;
+        this.hasMap = false;
+        this.hasCompass = false;
         
         // Lantern
         this.lanternRadius = 140;
@@ -53,6 +55,8 @@ class Player {
         this.stoneCount = 0;
         this.bombCount = 0;
         this.pocketUpgradeCount = 0;
+        this.hasMap = false;
+        this.hasCompass = false;
         this.scentTrail = [];
         this.lanternActive = true;
         this.lanternFlickerTimer = 0;

@@ -38,6 +38,8 @@ class Monster {
         this.trapPaused = false;
         this.pendingNoise = null;
         this.investigatingNoise = false;
+        this.openingRoute = null;
+        this.openingRouteIndex = 0;
 
         // Sniff ability (Level 3+)
         this.sniffCooldown = 6.0;
@@ -84,6 +86,8 @@ class Monster {
         this.trapPaused = false;
         this.pendingNoise = null;
         this.investigatingNoise = false;
+        this.openingRoute = null;
+        this.openingRouteIndex = 0;
         this.stunTimer = 0;
         this.stunTarget = null;
         this.stunMaze = null;
@@ -94,6 +98,53 @@ class Monster {
             this.state = MONSTER_STATES.PATROL;
             this.currentSpeed = this.patrolSpeed + (this.level - 2) * 12;
         }
+    }
+
+    startOpeningRoute(waypoints, maze) {
+        this.openingRoute = waypoints;
+        this.openingRouteIndex = 0;
+        this.currentSpeed = this.chaseSpeed + Math.max(0, this.level - 2) * 14;
+        this.state = MONSTER_STATES.TRACKING;
+        this.setOpeningRouteTarget(maze);
+    }
+
+    setOpeningRouteTarget(maze) {
+        const target = this.openingRoute && this.openingRoute[this.openingRouteIndex];
+        if (!target) {
+            this.finishOpeningRoute();
+            return;
+        }
+
+        this.targetPos = target;
+        this.path = maze.findPath(this.x, this.y, target.x, target.y);
+        if (this.path.length === 0) {
+            this.openingRouteIndex++;
+            this.setOpeningRouteTarget(maze);
+        }
+    }
+
+    updateOpeningRoute(dt, maze) {
+        if (!this.path || this.path.length === 0) {
+            this.setOpeningRouteTarget(maze);
+        }
+        if (!this.openingRoute) return;
+
+        this.state = MONSTER_STATES.TRACKING;
+        this.currentSpeed = this.chaseSpeed + Math.max(0, this.level - 2) * 14;
+        this.followPath(dt, maze, () => {
+            this.openingRouteIndex++;
+            this.setOpeningRouteTarget(maze);
+        });
+    }
+
+    finishOpeningRoute() {
+        this.openingRoute = null;
+        this.targetPos = null;
+        this.path = [];
+        this.state = MONSTER_STATES.PATROL;
+        this.currentSpeed = this.level === 1
+            ? this.patrolSpeed
+            : this.patrolSpeed + (this.level - 2) * 12;
     }
 
     update(dt, player, maze, particleSystem, setWarning) {
@@ -135,6 +186,22 @@ class Monster {
         // Animate slithering tentacles
         for (let i = 0; i < this.tentaclePhases.length; i++) {
             this.tentaclePhases[i] += dt * 4.5;
+        }
+
+        if (this.level === 1) {
+            this.state = MONSTER_STATES.DORMANT;
+            this.openingRoute = null;
+            this.targetPos = null;
+            this.path = [];
+            if (maze.hasLineOfSight(this.x, this.y, player.x, player.y)) {
+                this.angle = Math.atan2(player.y - this.y, player.x - this.x);
+            }
+            return;
+        }
+
+        if (this.openingRoute) {
+            this.updateOpeningRoute(dt, maze);
+            return;
         }
 
         const hasPendingTrap = Boolean(this.trapTarget || this.trapQueue.length > 0);
@@ -202,18 +269,6 @@ class Monster {
         // Jaw unhinge when chasing or charging
         const targetJaw = (this.state === MONSTER_STATES.CHARGING || this.state === MONSTER_STATES.CHASE) ? 1 : 0.2;
         this.jawOpen = Math.max(0, Math.min(1, this.jawOpen + (targetJaw - this.jawOpen) * 6 * dt));
-
-        // Level 1: Monster does nothing!
-        if (this.level === 1 && !this.trapPaused &&
-            this.state !== MONSTER_STATES.TRACKING &&
-            this.state !== MONSTER_STATES.SEARCHING) {
-            this.state = MONSTER_STATES.DORMANT;
-            this.eyeColor = '#ff2222';
-            if (maze.hasLineOfSight(this.x, this.y, player.x, player.y)) {
-                this.angle = Math.atan2(player.y - this.y, player.x - this.x);
-            }
-            return;
-        }
 
         // Dark horror aura & blood particles
         const isAggressive = (this.state === MONSTER_STATES.CHASE || this.state === MONSTER_STATES.CHARGING);

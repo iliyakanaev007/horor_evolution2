@@ -1,6 +1,33 @@
 // Main Game Engine, Atmospheric FX, Dynamic Lighting & Jumpscare System
 
 const GAME_SAVE_KEY = 'dark-furnace-save-v1';
+const ROOM_COLORS = {
+    coal: '#65472c',
+    stone: '#506b7a',
+    bomb: '#9a4933',
+    upgrade: '#84702d',
+    teleport: '#653c86',
+    map: '#28683c',
+    compass: '#3c874c'
+};
+const ROOM_FLOOR_COLORS = {
+    coal: '#49331f',
+    stone: '#394d59',
+    bomb: '#6e3524',
+    upgrade: '#5e501f',
+    teleport: '#492b60',
+    map: '#1d4829',
+    compass: '#2a5b35'
+};
+const ROOM_DETAIL_COLORS = {
+    coal: '#a6784d',
+    stone: '#9ab5c2',
+    bomb: '#d77b5d',
+    upgrade: '#c4ab55',
+    teleport: '#a66fca',
+    map: '#6eb57b',
+    compass: '#82c98a'
+};
 
 class Game {
     constructor() {
@@ -59,7 +86,7 @@ class Game {
             1: {
                 title: "УРОВЕНЬ 1: ДРЕМЛЮЩАЯ ТЕНЬ",
                 abilityName: "Статуя во мраке",
-                abilityDesc: "Монстр спит в глубине лабиринта и не реагирует на ловушки. Он смертельно опасен при столкновении. Соберите 3 куска угля и разожгите печь!",
+                abilityDesc: "Монстр смертельно опасен при столкновении. Соберите 3 куска угля и разожгите печь!",
                 cols: 17, rows: 17, coal: 3
             },
             2: {
@@ -709,7 +736,12 @@ class Game {
 
         // Maze
         this.maze = new Maze(config.cols, config.rows, 48);
-        this.maze.generate(this.coalNeeded, config.upgrades, config.portals);
+        this.maze.generate(
+            this.coalNeeded,
+            config.upgrades,
+            config.portals,
+            this.currentLevel >= 4 ? 'compass' : 'map'
+        );
 
         // Player
         const pStartX = (this.maze.furnacePos.x + 1) * this.maze.tileSize;
@@ -720,6 +752,21 @@ class Game {
         const monsterSpawn = this.maze.getMonsterSpawn();
         this.monster = new Monster(monsterSpawn.x, monsterSpawn.y);
         this.monster.setLevel(this.currentLevel, monsterSpawn.x, monsterSpawn.y);
+        const openingCenter = {
+            x: (this.maze.furnacePos.x + 2.5) * this.maze.tileSize,
+            y: (this.maze.furnacePos.y + 0.5) * this.maze.tileSize
+        };
+        const mapNode = this.maze.mapNodes[0];
+        const openingRoute = [openingCenter];
+        if (mapNode && this.currentLevel >= 2) {
+            openingRoute.push({
+                x: (mapNode.x + 0.5) * this.maze.tileSize,
+                y: (mapNode.y + 0.5) * this.maze.tileSize
+            });
+        }
+        if (this.currentLevel >= 2) {
+            this.monster.startOpeningRoute(openingRoute, this.maze);
+        }
 
         this.particleSystem = new ParticleSystem();
         this.particleSystem.lowPerformance = this.lowPowerMode;
@@ -843,13 +890,17 @@ class Game {
             coalNodes: [{ x: 3, y: 1, active: true }, { x: 5, y: 9, active: true }],
             stoneNodes: [{ x: 1, y: 7, active: true }],
             bombNodes: [{ x: 9, y: 9, active: true }],
+            mapNode: { x: 10, y: 9, active: false, kind: 'compass' },
             dropped: [],
             projectiles: [],
             fragile: [{ x: 6, y: 6 }, { x: 6, y: 7 }],
             lever: { x: 7, y: 5, trapId: false },
             leverLatched: false,
             trap: { x: 5, y: 5, raised: false },
-            portals: [{ x: 1, y: 11, target: { x: 11, y: 1 } }, { x: 11, y: 1, target: { x: 1, y: 11 } }],
+            portals: [
+                { x: 1, y: 11, target: { x: 11, y: 1 }, color: '#b545ff' },
+                { x: 11, y: 1, target: { x: 1, y: 11 }, color: '#00e5ff' }
+            ],
             upgrade: { x: 7, y: 9, active: true },
             upgradeCount: 0,
             failureMessage: null,
@@ -862,7 +913,8 @@ class Game {
                 trap: false,
                 portal: false,
                 upgrade: false,
-                fragile: false
+                fragile: false,
+                map: false
             },
             completed: new Set()
         };
@@ -878,8 +930,28 @@ class Game {
             y: this.tutorial.trap.y,
             worldX: (this.tutorial.trap.x + 0.5) * this.tutorial.tileSize,
             worldY: (this.tutorial.trap.y + 0.5) * this.tutorial.tileSize,
+            kind: 'lever',
+            phase: 'hidden',
             raised: false
         }];
+        this.tutorial.maze.levers = [{
+            x: this.tutorial.lever.x,
+            y: this.tutorial.lever.y,
+            worldX: (this.tutorial.lever.x + 0.5) * this.tutorial.tileSize,
+            worldY: (this.tutorial.lever.y + 0.5) * this.tutorial.tileSize,
+            trapId: 0
+        }];
+        this.tutorial.maze.teleports = this.tutorial.portals.map((portal, id) => ({
+            id,
+            x: portal.x,
+            y: portal.y,
+            worldX: (portal.x + 0.5) * this.tutorial.tileSize,
+            worldY: (portal.y + 0.5) * this.tutorial.tileSize,
+            targetIndex: this.tutorial.portals.findIndex(target =>
+                target.x === portal.target.x && target.y === portal.target.y
+            ),
+            color: portal.color
+        }));
         this.updateTutorialPanel();
     }
 
@@ -897,10 +969,11 @@ class Game {
             { title: 'Камень и рюкзак', text: 'Камень подбирается в слоте рюкзака. Левой или назначенной кнопкой броска он летит по прицелу. На земле камень можно поднять обратно.', task: 'Задача: подберите серый камень и бросьте его в стену.' },
             { title: 'Точность броска', text: 'Столкновение камня или угля со стеной оставляет предмет на земле. Начиная с 4 уровня монстр бежит проверить место приземления.', task: 'Задача: бросьте предмет и посмотрите, куда идёт монстр.' },
             { title: 'Оглушение монстра', text: 'Попадание камнем или углём оглушает монстра на 2 секунды. Бомба оглушает на 5 секунд; начиная со 2 уровня монстр проверяет место взрыва.', task: 'Задача: попадите в монстра камнем, затем проверьте действие бомбы.' },
-            { title: 'Бомба и печь', text: 'Бомба взрывается о стену или по истечении полёта. Радиус взрыва разрушает стены 3×3 и может убить вас в радиусе 150 пикселей.', task: 'Задача: запомните опасную область и не бросайте бомбу в печь.' },
+            { title: 'Бомба и печь', text: 'Бомба взрывается о стену или по истечении полёта. Взрыв разрушает стены и может убить игрока в квадрате 3×3 клетки.', task: 'Задача: запомните опасную область и не бросайте бомбу в печь.' },
             { title: 'Ловушки и рычаги', text: 'Шипы могут быть автоматическими или связанными с рычагом. Рычаг переключает шипы. На 4 уровне монстр слышит рычаги и подъём шипов.', task: `Задача: подойдите к рычагу и нажмите назначенную клавишу ${this.keyName(this.bindings.activateLever[0])}.` },
             { title: 'Порталы и улучшения', text: 'Пара порталов перемещает игрока в связанную точку. Улучшения рюкзака увеличивают число общих слотов предметов до конца уровня.', task: 'Задача: подойдите к зелёному улучшению и к фиолетовому порталу.' },
-            { title: 'Хрупкие стены и победа', text: 'Красно-коричневые стены с трещинами хрупкие. Любой брошенный предмет разрушает их. Соберите уголь и заполните печь, чтобы завершить уровень.', task: 'Задача: используйте предмет против треснувшей стены у центра карты.' }
+            { title: 'Хрупкие стены и победа', text: 'Красно-коричневые стены с трещинами хрупкие. Любой брошенный предмет разрушает их. Соберите уголь и заполните печь, чтобы завершить уровень.', task: 'Задача: используйте предмет против треснувшей стены у центра карты.' },
+            { title: 'Карта и компас', text: 'Карта показывает лабиринт, цвета комнат, ваше положение, порталы, шипы и рычаги, но не предметы. Компас с четвёртого уровня дополнительно показывает монстра красной точкой.', task: 'Задача: найдите и подберите карту с компасом, затем найдите на ней цветные комнаты, порталы, шипы и рычаг.' }
         ];
     }
 
@@ -919,11 +992,14 @@ class Game {
         v.portal = s === 8;
         v.upgrade = s === 8;
         v.fragile = s === 9;
+        v.map = s === 10;
+        v.monster = v.monster || v.map;
 
         this.tutorial.coalNodes.forEach(item => item.active = v.coal);
         this.tutorial.stoneNodes.forEach(item => item.active = v.stone);
         this.tutorial.bombNodes.forEach(item => item.active = v.bomb);
         this.tutorial.upgrade.active = v.upgrade;
+        this.tutorial.mapNode.active = v.map;
         this.tutorial.failureMessage = null;
         this.throwRequested = false;
         this.tutorial.dropped = [];
@@ -1040,6 +1116,20 @@ class Game {
             }
         }
 
+        if (t.visible.map && t.mapNode.active &&
+            Math.hypot(
+                t.player.x - (t.mapNode.x + 0.5) * t.tileSize,
+                t.player.y - (t.mapNode.y + 0.5) * t.tileSize
+            ) < 32) {
+            if (!t.player.isHiding) {
+                t.mapNode.active = false;
+                t.player.hasMap = true;
+                t.player.hasCompass = true;
+                window.soundEngine.playCoalPickup();
+                this.setWarning('КАРТА И КОМПАС: МОНСТР ПОКАЗАН КРАСНОЙ ТОЧКОЙ.', 2000);
+            }
+        }
+
         for (let i = t.dropped.length - 1; i >= 0; i--) {
             const item = t.dropped[i];
             const carried = t.inventory.coal + t.inventory.stone + t.inventory.bomb;
@@ -1150,7 +1240,7 @@ class Game {
             { x: p.x, y: p.y },
             t.maze
         );
-        if (Math.hypot(t.player.x - p.x, t.player.y - p.y) <= 150) {
+        if (t.maze.isWithinBlastArea(t.player.x, t.player.y, p.x, p.y)) {
             t.failureMessage = 'вы развеелись в пепел';
         }
         this.setWarning('БОМБА ВЗОРВАЛАСЬ. МОНСТР ОГЛУШЁН НА 5 СЕКУНД.', 2200);
@@ -1194,7 +1284,7 @@ class Game {
             }
         }
 
-        if (Math.hypot(this.player.x - projectile.x, this.player.y - projectile.y) <= 150) {
+        if (this.maze.isWithinBlastArea(this.player.x, this.player.y, projectile.x, projectile.y)) {
             this.loseFromBombBlast();
         }
     }
@@ -1332,6 +1422,7 @@ class Game {
             vx: dx * 520,
             vy: dy * 520,
             life: 1.8,
+            portalCooldown: 0,
             radius: type === 'stone' ? 7 : type === 'bomb' ? 10 : 8
         });
 
@@ -1358,6 +1449,7 @@ class Game {
         const depositCoal = context
             ? projectile => context.depositCoal(projectile)
             : projectile => this.depositThrownCoal(projectile);
+        const particles = context ? context.particles : this.particleSystem;
         if (this.throwRequested) {
             this.throwRequested = false;
             this.throwCarriedItem(context);
@@ -1366,9 +1458,26 @@ class Game {
         for (let i = projectiles.length - 1; i >= 0; i--) {
             const projectile = projectiles[i];
             projectile.life -= dt;
+            projectile.portalCooldown = Math.max(0, (projectile.portalCooldown || 0) - dt);
 
-            const nextX = projectile.x + projectile.vx * dt;
-            const nextY = projectile.y + projectile.vy * dt;
+            let nextX = projectile.x + projectile.vx * dt;
+            let nextY = projectile.y + projectile.vy * dt;
+            if (projectile.portalCooldown <= 0) {
+                const entryTele = maze.teleports.find(tele =>
+                    Math.hypot(nextX - tele.worldX, nextY - tele.worldY) <= 26 + projectile.radius
+                );
+                const exitTele = entryTele && maze.teleports[entryTele.targetIndex];
+                if (entryTele && exitTele) {
+                    particles.emitPortalWarp(nextX, nextY, entryTele.color);
+                    projectile.x = exitTele.worldX;
+                    projectile.y = exitTele.worldY;
+                    projectile.portalCooldown = 0.2;
+                    nextX = projectile.x;
+                    nextY = projectile.y;
+                    window.soundEngine.playTeleport();
+                    particles.emitPortalWarp(nextX, nextY, exitTele.color);
+                }
+            }
             const fragileDestroyed = maze.destroyFragileWallAt(nextX, nextY, projectile.radius);
             if (fragileDestroyed > 0) {
                 if (!context) this.shakeAmount = Math.max(this.shakeAmount, 5);
@@ -1678,6 +1787,28 @@ class Game {
                 this.updateHUD();
                 break;
             }
+        }
+
+        for (const mapNode of this.maze.mapNodes) {
+            if (!mapNode.active) continue;
+
+            const mapX = (mapNode.x + 0.5) * this.maze.tileSize;
+            const mapY = (mapNode.y + 0.5) * this.maze.tileSize;
+            if (Math.hypot(this.player.x - mapX, this.player.y - mapY) >= 32) continue;
+            if (this.player.isHiding) {
+                this.setWarning(`⚠️ ТЫ В ТЕНЯХ: НЕЛЬЗЯ ПОДОБРАТЬ КАРТУ (ОТПУСТИ ${this.keyName(this.bindings.hide[0])})!`, 1400);
+                break;
+            }
+
+            mapNode.active = false;
+            this.player.hasMap = true;
+            this.player.hasCompass = mapNode.kind === 'compass';
+            window.soundEngine.playCoalPickup();
+            this.setWarning(this.player.hasCompass
+                ? 'КАРТА И КОМПАС ПОДОБРАНЫ! МОНСТР ОТМЕЧАЕТСЯ КРАСНОЙ ТОЧКОЙ.'
+                : 'КАРТА ПОДОБРАНА! ОНА ПОКАЖЕТ ТОЛЬКО ЛАБИРИНТ И ВАШЕ МЕСТОПОЛОЖЕНИЕ.',
+            2800);
+            break;
         }
 
         // 2. Deposit Coal
@@ -2086,6 +2217,20 @@ class Game {
             ctx.beginPath(); ctx.arc(11,-10,2.5,0,Math.PI*2); ctx.fill();
         }));
 
+        if (t.visible.map && t.mapNode.active) {
+            drawNode(t.mapNode, '#d7c18a', '#ff4638', ctx => {
+                ctx.fillRect(-10, -8, 20, 16);
+                ctx.strokeStyle = '#553c26';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-10, -8, 20, 16);
+                ctx.beginPath();
+                ctx.moveTo(-5, 3); ctx.lineTo(-1, -3); ctx.lineTo(3, 2); ctx.lineTo(7, -4);
+                ctx.stroke();
+                ctx.fillStyle = '#e73c32';
+                ctx.beginPath(); ctx.arc(5, -2, 2, 0, Math.PI * 2); ctx.fill();
+            });
+        }
+
         if (t.visible.upgrade && t.upgrade.active) {
             drawNode({ ...t.upgrade, active: true }, '#66c84d', '#98ff78', ctx => {
                 ctx.fillRect(-10, -10, 20, 20);
@@ -2095,7 +2240,7 @@ class Game {
         if (t.visible.portal) for (const portal of t.portals) {
             const x = (portal.x + 0.5) * t.tileSize;
             const y = (portal.y + 0.5) * t.tileSize;
-            ctx.strokeStyle = '#a64cff';
+            ctx.strokeStyle = portal.color;
             ctx.shadowBlur = 14;
             ctx.shadowColor = '#a64cff';
             ctx.lineWidth = 4;
@@ -2154,6 +2299,19 @@ class Game {
             ? `Монстр оглушён: ${t.monster.stunTimer.toFixed(1)}с`
             : 'Монстр активен', 12, 64);
 
+        if (t.player.hasMap) {
+            this.drawMiniMap(
+                ctx,
+                t.maze,
+                t.player,
+                t.monster,
+                4,
+                canvas.width - 132,
+                8,
+                118
+            );
+        }
+
         if (t.failureMessage) {
             ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -2206,6 +2364,7 @@ class Game {
 
         // 6. Extra Pockets Upgrade
         this.renderPocketUpgrades(this.ctx);
+        this.renderMapNodes(this.ctx);
 
         // 7. Furnace
         this.renderFurnace(this.ctx);
@@ -2226,6 +2385,7 @@ class Game {
 
         // 12. Monster Glowing Eyes Piercing the Darkness!
         this.renderMonsterEyesGlow();
+        this.renderMiniMap();
     }
 
     renderTraps(ctx) {
@@ -2411,30 +2571,25 @@ class Game {
                 } else {
                     const room = this.maze.isRoomFloor(x, y);
                     if (room) {
-                        // Special Small Room Floor
-                        if (room.type === 'teleport') {
-                            // Occult Arcane Portal Chamber Floor
-                            ctx.fillStyle = '#150a24';
-                            ctx.fillRect(px, py, ts, ts);
-                            ctx.strokeStyle = '#2d1448';
-                            ctx.lineWidth = 1;
-                            ctx.strokeRect(px, py, ts, ts);
+                        ctx.fillStyle = ROOM_FLOOR_COLORS[room.type] || '#18131c';
+                        ctx.fillRect(px, py, ts, ts);
+                        ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(px, py, ts, ts);
 
-                            // Arcane corner stones on room perimeter
-                            ctx.fillStyle = '#3a1a60';
-                            ctx.fillRect(px + 2, py + 2, 4, 4);
-                        } else {
-                            // Dark Charcoal Coal Chamber Floor
-                            ctx.fillStyle = '#190e0c';
-                            ctx.fillRect(px, py, ts, ts);
-                            ctx.strokeStyle = '#381c14';
-                            ctx.lineWidth = 1;
-                            ctx.strokeRect(px, py, ts, ts);
+                        const detailColor = ROOM_DETAIL_COLORS[room.type] || '#74636f';
+                        const detailVariant = (x * 17 + y * 31 + room.id * 13) % 3;
+                        ctx.strokeStyle = detailColor;
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(px + 8, py + 12 + detailVariant * 2);
+                        ctx.lineTo(px + 13, py + 15 + detailVariant * 2);
+                        ctx.lineTo(px + 11, py + 20 + detailVariant * 2);
+                        ctx.stroke();
 
-                            // Charcoal soot specks
-                            ctx.fillStyle = '#28120a';
-                            ctx.fillRect(px + 2, py + 2, 4, 4);
-                        }
+                        ctx.fillStyle = detailColor;
+                        ctx.fillRect(px + 6 + (x * 7 + y * 11) % 7, py + 6 + (x * 13 + y * 5) % 7, 2, 2);
+                        ctx.fillRect(px + 36 + (x * 5 + y * 3) % 6, py + 34 + (x * 11 + y * 7) % 7, 2, 2);
                     } else {
                         // Standard Dungeon Stone Floor
                         ctx.fillStyle = '#0c0712';
@@ -2494,26 +2649,51 @@ class Game {
             if (px < this.camera.x - 40 || px > this.camera.x + this.canvas.width + 40 ||
                 py < this.camera.y - 40 || py > this.camera.y + this.canvas.height + 40) continue;
 
-            ctx.fillStyle = '#d94f00';
-            ctx.beginPath();
-            ctx.ellipse(px, py, 14, 11, 0, 0, Math.PI * 2);
-            ctx.fill();
+            const runePulse = 0.7 + Math.sin(now + pumpkin.flickerPhase) * 0.2;
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(pumpkin.flickerPhase);
+            ctx.globalAlpha = runePulse;
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = '#ff3b16';
+            ctx.strokeStyle = '#ff6a2a';
+            ctx.lineWidth = 1.5;
 
-            ctx.fillStyle = '#305c12';
-            ctx.fillRect(px - 2, py - 14, 4, 4);
-
-            const flicker = Math.sin(now + pumpkin.flickerPhase) > 0.2 ? '#ffe066' : '#ff8800';
-            ctx.fillStyle = flicker;
             ctx.beginPath();
-            ctx.moveTo(px - 6, py - 4);
-            ctx.lineTo(px - 2, py - 4);
-            ctx.lineTo(px - 4, py - 7);
-            ctx.fill();
-            ctx.moveTo(px + 2, py - 4);
-            ctx.lineTo(px + 6, py - 4);
-            ctx.lineTo(px + 4, py - 7);
-            ctx.fill();
-            ctx.fillRect(px - 6, py + 1, 12, 3);
+            ctx.arc(0, 0, 13, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 0, 9, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#ff3217';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i < 8; i++) {
+                const angle = -Math.PI / 2 + i * Math.PI / 4;
+                const radius = i % 2 === 0 ? 7 : 3.5;
+                const x = Math.cos(angle) * radius;
+                const y = Math.sin(angle) * radius;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffc15a';
+            for (let i = 0; i < 4; i++) {
+                ctx.save();
+                ctx.rotate(i * Math.PI / 2);
+                ctx.beginPath();
+                ctx.moveTo(0, -16);
+                ctx.lineTo(2, -12);
+                ctx.lineTo(0, -9);
+                ctx.lineTo(-2, -12);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+            ctx.restore();
         }
 
         for (const lantern of this.maze.wallLanterns) {
@@ -2866,6 +3046,194 @@ class Game {
         }
     }
 
+    renderMapNodes(ctx) {
+        const ts = this.maze.tileSize;
+        const now = performance.now() * 0.004;
+
+        for (const mapNode of this.maze.mapNodes) {
+            if (!mapNode.active) continue;
+
+            const x = (mapNode.x + 0.5) * ts;
+            const y = (mapNode.y + 0.5) * ts + Math.sin(now) * 2;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(-0.15);
+            ctx.shadowBlur = 14;
+            ctx.shadowColor = mapNode.kind === 'compass' ? '#ff4638' : '#81dcff';
+            ctx.fillStyle = '#d7c18a';
+            ctx.fillRect(-10, -8, 20, 16);
+            ctx.strokeStyle = '#553c26';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-10, -8, 20, 16);
+            ctx.beginPath();
+            ctx.moveTo(-5, 3);
+            ctx.lineTo(-1, -3);
+            ctx.lineTo(3, 2);
+            ctx.lineTo(7, -4);
+            ctx.stroke();
+            if (mapNode.kind === 'compass') {
+                ctx.fillStyle = '#e73c32';
+                ctx.beginPath();
+                ctx.moveTo(5, -4);
+                ctx.lineTo(8, 2);
+                ctx.lineTo(2, 1);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+    }
+
+    renderMiniMap() {
+        if (!this.player || !this.maze || !this.player.hasMap) return;
+
+        const maxSize = Math.min(196, this.canvas.width * 0.32, this.canvas.height * 0.3);
+        const panelWidth = maxSize + 12;
+        this.drawMiniMap(
+            this.ctx,
+            this.maze,
+            this.player,
+            this.monster,
+            this.currentLevel,
+            this.canvas.width - panelWidth - 14,
+            88,
+            maxSize
+        );
+    }
+
+    drawMiniMap(ctx, maze, player, monster, level, panelX, panelY, maxSize) {
+        const cellSize = maxSize / Math.max(maze.cols, maze.rows);
+        const mapWidth = maze.cols * cellSize;
+        const mapHeight = maze.rows * cellSize;
+        const panelWidth = mapWidth + 12;
+        const panelHeight = mapHeight + 32;
+        const mapX = panelX + 6;
+        const mapY = panelY + 22;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(7, 5, 10, 0.9)';
+        ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
+        ctx.strokeStyle = player.hasCompass ? '#c74734' : '#80a9b5';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
+        ctx.fillStyle = '#e9d8bd';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(player.hasCompass ? 'КАРТА + КОМПАС' : 'КАРТА', panelX + 7, panelY + 11);
+
+        for (let y = 0; y < maze.rows; y++) {
+            for (let x = 0; x < maze.cols; x++) {
+                const room = maze.isRoomFloor(x, y);
+                ctx.fillStyle = maze.isWall(x, y)
+                    ? '#93858a'
+                    : room && ROOM_COLORS[room.type] || '#24212a';
+                ctx.fillRect(
+                    mapX + x * cellSize,
+                    mapY + y * cellSize,
+                    Math.ceil(cellSize),
+                    Math.ceil(cellSize)
+                );
+            }
+        }
+
+        for (const portal of maze.teleports) {
+            const x = mapX + (portal.x + 0.5) * cellSize;
+            const y = mapY + (portal.y + 0.5) * cellSize;
+            const radius = Math.max(2, cellSize * 0.72);
+            ctx.fillStyle = portal.color;
+            ctx.shadowBlur = 5;
+            ctx.shadowColor = portal.color;
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        for (const trap of maze.spikeTraps) {
+            const x = mapX + (trap.x + 0.5) * cellSize;
+            const y = mapY + (trap.y + 0.5) * cellSize;
+            const radius = Math.max(2, cellSize * 0.7);
+            const stateColor = trap.kind === 'automatic' && trap.phase === 'arming'
+                ? '#ffb347'
+                : trap.raised
+                    ? '#ff4a45'
+                    : trap.kind === 'lever'
+                        ? '#88df9b'
+                        : '#aaa0aa';
+            ctx.fillStyle = stateColor;
+            ctx.strokeStyle = stateColor;
+            ctx.lineWidth = 1;
+            ctx.shadowBlur = trap.raised ? 4 : 0;
+            ctx.shadowColor = stateColor;
+
+            if (trap.raised) {
+                ctx.beginPath();
+                for (let i = 0; i < 8; i++) {
+                    const angle = -Math.PI / 2 + i * Math.PI / 4;
+                    const pointRadius = i % 2 === 0 ? radius : radius * 0.42;
+                    const pointX = x + Math.cos(angle) * pointRadius;
+                    const pointY = y + Math.sin(angle) * pointRadius;
+                    if (i === 0) ctx.moveTo(pointX, pointY);
+                    else ctx.lineTo(pointX, pointY);
+                }
+                ctx.closePath();
+                ctx.fill();
+            } else {
+                ctx.strokeRect(x - radius * 0.58, y - radius * 0.58, radius * 1.16, radius * 1.16);
+                ctx.beginPath();
+                ctx.moveTo(x - radius * 0.38, y);
+                ctx.lineTo(x + radius * 0.38, y);
+                ctx.stroke();
+            }
+        }
+
+        for (const lever of maze.levers) {
+            const trap = maze.spikeTraps[lever.trapId];
+            if (!trap) continue;
+
+            const x = mapX + (lever.x + 0.5) * cellSize;
+            const y = mapY + (lever.y + 0.5) * cellSize;
+            const radius = Math.max(2.5, cellSize * 0.8);
+            const stateColor = trap.raised ? '#ff4a45' : '#88df9b';
+            ctx.fillStyle = '#d5a35b';
+            ctx.beginPath();
+            ctx.arc(x, y, radius * 0.48, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = stateColor;
+            ctx.lineWidth = 2;
+            ctx.shadowBlur = 3;
+            ctx.shadowColor = stateColor;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(
+                x + (trap.raised ? radius * 0.25 : -radius * 0.25),
+                y - (trap.raised ? radius : radius * 0.72)
+            );
+            ctx.stroke();
+        }
+
+        const playerMapX = mapX + player.x / maze.tileSize * cellSize;
+        const playerMapY = mapY + player.y / maze.tileSize * cellSize;
+        ctx.fillStyle = '#68e6ff';
+        ctx.shadowBlur = 7;
+        ctx.shadowColor = '#68e6ff';
+        ctx.beginPath();
+        ctx.arc(playerMapX, playerMapY, Math.max(2, cellSize * 0.65), 0, Math.PI * 2);
+        ctx.fill();
+
+        if (player.hasCompass && level >= 4 && monster) {
+            const monsterMapX = mapX + monster.x / maze.tileSize * cellSize;
+            const monsterMapY = mapY + monster.y / maze.tileSize * cellSize;
+            ctx.fillStyle = '#ff3434';
+            ctx.shadowColor = '#ff3434';
+            ctx.beginPath();
+            ctx.arc(monsterMapX, monsterMapY, Math.max(2, cellSize * 0.65), 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+    }
+
     // Dynamic 2D Lighting Mask
     renderLighting() {
         const lctx = this.lightCtx;
@@ -3003,6 +3371,20 @@ class Game {
             lctx.fillStyle = upgradeGlow;
             lctx.beginPath();
             lctx.arc(ux, uy, radius, 0, Math.PI * 2);
+            lctx.fill();
+        }
+
+        for (const mapNode of this.maze.mapNodes) {
+            if (!mapNode.active) continue;
+            const mx = (mapNode.x + 0.5) * this.maze.tileSize - this.camera.x;
+            const my = (mapNode.y + 0.5) * this.maze.tileSize - this.camera.y;
+            if (mx < -60 || mx > w + 60 || my < -60 || my > h + 60) continue;
+            const mapGlow = lctx.createRadialGradient(mx, my, 3, mx, my, 48);
+            mapGlow.addColorStop(0, 'rgba(0, 0, 0, 0.82)');
+            mapGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            lctx.fillStyle = mapGlow;
+            lctx.beginPath();
+            lctx.arc(mx, my, 48, 0, Math.PI * 2);
             lctx.fill();
         }
 
