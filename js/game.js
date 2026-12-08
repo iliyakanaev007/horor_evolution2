@@ -69,9 +69,9 @@ class Game {
         this.mouseWorldPos = { x: 0, y: 0 };
         this.tutorial = null;
         this.language = 'en';
+        this.settingsReturnToPause = false;
         this.difficulty = 'normal';
         this.difficultyChosen = false;
-        this.settingsReturnToPause = false;
 
         // Game Entities
         this.maze = null;
@@ -169,12 +169,13 @@ class Game {
             controlsModal: document.getElementById('controls-modal'),
             controlsCloseBtn: document.getElementById('controls-close-btn'),
             controlsStatus: document.getElementById('controls-status'),
+            difficultySelect: document.getElementById('difficulty-select'),
+            difficultyDescription: document.getElementById('difficulty-description'),
+            difficultyNotice: document.getElementById('difficulty-notice'),
+            difficultyModal: document.getElementById('difficulty-modal'),
+            difficultyChoices: document.querySelectorAll('[data-difficulty-option]'),
             languageEnBtn: document.getElementById('language-en-btn'),
             languageRuBtn: document.getElementById('language-ru-btn'),
-            difficultyModal: document.getElementById('difficulty-modal'),
-            difficultyCancelBtn: document.getElementById('difficulty-cancel-btn'),
-            difficultyStartChoices: document.querySelectorAll('.difficulty-start-choice'),
-            difficultySettingsChoices: document.querySelectorAll('.difficulty-choice'),
             exitGameBtn: document.getElementById('exit-game-btn'),
             pauseModal: document.getElementById('pause-modal'),
             pauseContinueBtn: document.getElementById('pause-continue-btn'),
@@ -265,10 +266,10 @@ class Game {
             this.highContrastWalls = saved.highContrastWalls === true;
             this.soundMuted = saved.soundMuted === true;
             this.language = saved.language === 'ru' ? 'ru' : 'en';
-            this.difficulty = ['easy', 'normal', 'hard'].includes(saved.difficulty)
-                ? saved.difficulty
-                : 'normal';
-            this.difficultyChosen = saved.difficultyChosen === true;
+            if (['easy', 'normal', 'hard'].includes(saved.difficulty)) {
+                this.difficulty = saved.difficulty;
+                this.difficultyChosen = saved.difficultyChosen === true;
+            }
 
             if (saved.bindings && typeof saved.bindings === 'object') {
                 const candidate = this.cloneBindings(this.defaultBindings);
@@ -320,11 +321,11 @@ class Game {
             checkpointLevel: this.progress.checkpointLevel,
             checkpointCoal: this.progress.checkpointCoal,
             finished: this.progress.finished,
+            difficulty: this.difficulty,
+            difficultyChosen: this.difficultyChosen,
             highContrastWalls: this.highContrastWalls,
             soundMuted: this.soundMuted,
             language: this.language,
-            difficulty: this.difficulty,
-            difficultyChosen: this.difficultyChosen,
             bindings: this.bindings
         };
 
@@ -347,7 +348,7 @@ class Game {
             button.textContent = this.t(`КОНТРАСТНЫЕ СТЕНЫ: ${this.highContrastWalls ? 'ВКЛ' : 'ВЫКЛ'}`);
         });
         this.refreshLanguageButton();
-        this.refreshDifficultyButtons();
+        this.refreshDifficultySettings();
         this.refreshHUDBindings();
         this.refreshSoundButton();
     }
@@ -367,99 +368,86 @@ class Game {
         this.dom.languageRuBtn.setAttribute('aria-pressed', String(this.language === 'ru'));
     }
 
-    refreshDifficultyButtons() {
-        [...this.dom.difficultySettingsChoices, ...this.dom.difficultyStartChoices].forEach((button) => {
-            button.setAttribute('aria-pressed', String(button.dataset.difficulty === this.difficulty));
+    refreshDifficultySettings() {
+        this.dom.difficultySelect.value = this.difficulty;
+        const descriptions = {
+            easy: 'Прогресс сохраняется после завершения каждого уровня.',
+            normal: 'Обычные правила игры.',
+            hard: 'Монстр двигается в 2 раза быстрее, а выносливость тратится в 2 раза быстрее.'
+        };
+        this.dom.difficultyDescription.textContent = this.t(descriptions[this.difficulty]);
+        this.dom.difficultyChoices.forEach((button) => {
+            button.setAttribute('aria-pressed', String(button.dataset.difficultyOption === this.difficulty));
         });
+        const canChangeDifficulty = this.state === 'START';
+        this.dom.difficultySelect.disabled = !canChangeDifficulty;
+        this.dom.difficultyNotice.classList.toggle('hidden', canChangeDifficulty);
+        this.dom.difficultyNotice.textContent = canChangeDifficulty
+            ? ''
+            : this.t('Сложность можно изменить только в главном меню.');
     }
 
-    startFromMenu() {
-        window.soundEngine.init();
-        window.soundEngine.resume();
-        if (window.soundEngine.isMuted !== this.soundMuted) {
-            window.soundEngine.toggleMute();
-        }
-
-        if (!this.difficultyChosen) {
-            this.refreshDifficultyButtons();
-            this.dom.difficultyModal.classList.remove('hidden');
-            const selected = this.dom.difficultyModal.querySelector(`[data-difficulty="${this.difficulty}"]`);
-            if (selected) selected.focus();
-            return;
-        }
-
-        this.startSavedProgress();
-    }
-
-    startSavedProgress() {
-        if (this.progress.finished) {
-            this.startGame(1);
-        } else if (this.progress.checkpointLevel === 6) {
-            this.startGame(6, true);
-        } else if (this.difficulty === 'easy' && this.progress.checkpointLevel > 1) {
-            this.startGame(this.progress.checkpointLevel, true);
-        } else {
-            this.startGame(1);
-        }
-    }
-
-    restartAfterGameOver() {
-        if (this.currentLevel === 6) {
-            this.startGame(6, true);
-        } else if (this.difficulty === 'easy') {
-            this.startGame(this.progress.checkpointLevel, true);
-        } else {
-            this.startGame(1);
-        }
-    }
-
-    gameOverRestartLabel() {
-        if (this.currentLevel === 6) return this.t('ПРОДОЛЖИТЬ УРОВЕНЬ 6');
-        if (this.difficulty === 'easy') {
-            return this.t(`ПРОДОЛЖИТЬ: УРОВЕНЬ ${this.progress.checkpointLevel}`);
-        }
-        return this.t('НАЧАТЬ ЗАНОВО С УРОВНЯ 1');
-    }
-
-    chooseDifficulty(difficulty, fromStartPrompt = false) {
-        if (!['easy', 'normal', 'hard'].includes(difficulty)) {
-            console.warn('Unsupported difficulty selected:', difficulty);
-            return;
-        }
+    setDifficulty(difficulty) {
+        if (!['easy', 'normal', 'hard'].includes(difficulty)) return;
         if (this.state !== 'START') {
-            this.dom.controlsStatus.textContent = this.t('Сложность можно изменить только в главном меню.');
+            this.refreshDifficultySettings();
             return;
         }
 
         this.difficulty = difficulty;
-        if (fromStartPrompt) {
-            this.difficultyChosen = true;
-            this.dom.difficultyModal.classList.add('hidden');
-        }
-        this.refreshDifficultyButtons();
-        this.refreshStartButton();
+        this.refreshDifficultySettings();
         this.saveGameData();
+        this.refreshStartButton();
+    }
 
-        if (fromStartPrompt) this.startSavedProgress();
-        else this.dom.controlsStatus.textContent = this.t('Сложность сохранена.');
+    chooseInitialDifficulty(difficulty) {
+        if (!['easy', 'normal', 'hard'].includes(difficulty)) return;
+        this.difficulty = difficulty;
+        this.difficultyChosen = true;
+        this.dom.difficultyModal.classList.add('hidden');
+        this.saveGameData();
+        this.refreshStartButton();
+        this.startFromMenu();
+    }
+
+    startFromMenu() {
+        if (this.progress.finished) {
+            this.startGame(1);
+        } else if (this.difficulty === 'easy') {
+            this.startGame(this.progress.checkpointLevel, true);
+        } else if (this.progress.checkpointLevel === 6) {
+            this.startGame(6, true);
+        } else {
+            this.startGame(1);
+        }
+    }
+
+    restartButtonLabel() {
+        if (this.difficulty === 'easy' && this.progress.checkpointLevel > 1) {
+            return `${this.t('ПРОДОЛЖИТЬ УРОВЕНЬ')} ${this.progress.checkpointLevel}`;
+        }
+        return this.t(this.currentLevel === 6
+            ? 'ПРОДОЛЖИТЬ УРОВЕНЬ 6'
+            : 'НАЧАТЬ ЗАНОВО С УРОВНЯ 1');
     }
 
     refreshStartButton() {
         if (this.progress.finished) {
             this.dom.startBtn.textContent = this.t('НАЧАТЬ НОВУЮ ИГРУ');
             this.dom.saveStatus.textContent = this.t('Финальный уровень пройден. Прогресс сохранён в этом браузере.');
+        } else if (this.difficulty === 'easy') {
+            this.dom.startBtn.textContent = this.progress.checkpointLevel > 1
+                ? `${this.t('ПРОДОЛЖИТЬ УРОВЕНЬ')} ${this.progress.checkpointLevel}`
+                : this.t('НАЧАТЬ ИГРУ');
+            this.dom.saveStatus.textContent = this.t('На лёгкой сложности прогресс сохраняется после каждого уровня.');
         } else if (this.progress.checkpointLevel === 6) {
             this.dom.startBtn.textContent = this.t('ПРОДОЛЖИТЬ: УРОВЕНЬ 6');
             this.dom.saveStatus.textContent = this.t('Сохранён уровень 6. Уголь в печи не сохраняется.');
-        } else if (this.difficulty === 'easy' && this.progress.checkpointLevel > 1) {
-            this.dom.startBtn.textContent = this.t(`ПРОДОЛЖИТЬ: УРОВЕНЬ ${this.progress.checkpointLevel}`);
-            this.dom.saveStatus.textContent = this.t(`Лёгкая сложность: сохранён уровень ${this.progress.checkpointLevel}.`);
         } else {
             this.dom.startBtn.textContent = this.t('НАЧАТЬ ИГРУ');
             this.dom.saveStatus.textContent = this.t('Уровни 1–5 начинаются заново. Продолжить можно только с уровня 6.');
         }
         this.refreshLanguageButton();
-        this.refreshDifficultyButtons();
         if (this.storageWarning) {
             this.dom.saveStatus.textContent = this.t(this.storageWarning);
         }
@@ -512,6 +500,7 @@ class Game {
         });
         this.refreshSoundButton();
         this.refreshHUDBindings();
+        this.refreshDifficultySettings();
     }
 
     beginBindingCapture(button) {
@@ -580,6 +569,7 @@ class Game {
         this.settingsReturnToPause = this.state === 'PAUSED';
         if (this.settingsReturnToPause) this.dom.pauseModal.classList.add('hidden');
         this.dom.controlsModal.classList.remove('hidden');
+        this.refreshDifficultySettings();
         this.dom.controlsOpenBtn.setAttribute('aria-expanded', 'true');
         this.dom.controlsCloseBtn.focus();
     }
@@ -627,7 +617,7 @@ class Game {
         const p = this.dom.gameoverModal.querySelector('p');
         if (h2) h2.textContent = this.t(title);
         if (p) p.textContent = this.t(description);
-        this.dom.restartBtn.textContent = this.gameOverRestartLabel();
+        this.dom.restartBtn.textContent = this.restartButtonLabel();
         this.dom.gameoverModal.classList.remove('hidden');
     }
 
@@ -669,12 +659,6 @@ class Game {
             }
 
             if (e.code === 'Escape') {
-                if (!this.dom.difficultyModal.classList.contains('hidden')) {
-                    this.dom.difficultyModal.classList.add('hidden');
-                    this.dom.startBtn.focus();
-                    e.preventDefault();
-                    return;
-                }
                 if (!this.dom.controlsModal.classList.contains('hidden')) {
                     this.closeSettings();
                     e.preventDefault();
@@ -753,21 +737,32 @@ class Game {
             }
         });
 
-        this.dom.startBtn.addEventListener('click', () => this.startFromMenu());
-        this.dom.difficultyCancelBtn.addEventListener('click', () => {
-            this.dom.difficultyModal.classList.add('hidden');
-            this.dom.startBtn.focus();
-        });
-        this.dom.difficultyStartChoices.forEach((button) => {
-            button.addEventListener('click', () => this.chooseDifficulty(button.dataset.difficulty, true));
-        });
-        this.dom.difficultySettingsChoices.forEach((button) => {
-            button.addEventListener('click', () => this.chooseDifficulty(button.dataset.difficulty));
+        this.dom.startBtn.addEventListener('click', () => {
+            window.soundEngine.init();
+            window.soundEngine.resume();
+            if (window.soundEngine.isMuted !== this.soundMuted) {
+                window.soundEngine.toggleMute();
+            }
+            if (!this.difficultyChosen) {
+                this.refreshDifficultySettings();
+                this.dom.difficultyModal.classList.remove('hidden');
+                this.dom.difficultyChoices[0].focus();
+            } else {
+                this.startFromMenu();
+            }
         });
 
         this.dom.controlsOpenBtn.addEventListener('click', () => this.openSettings());
         this.dom.languageEnBtn.addEventListener('click', () => this.setLanguage('en'));
         this.dom.languageRuBtn.addEventListener('click', () => this.setLanguage('ru'));
+        this.dom.difficultySelect.addEventListener('change', (event) => {
+            this.setDifficulty(event.currentTarget.value);
+        });
+        this.dom.difficultyChoices.forEach((button) => {
+            button.addEventListener('click', () => {
+                this.chooseInitialDifficulty(button.dataset.difficultyOption);
+            });
+        });
         this.dom.exitGameBtn.addEventListener('click', () => this.exitGame());
         this.dom.pauseContinueBtn.addEventListener('click', () => this.resumeGame());
         this.dom.pauseSettingsBtn.addEventListener('click', () => this.openSettings());
@@ -809,7 +804,13 @@ class Game {
         });
 
         this.dom.restartBtn.addEventListener('click', () => {
-            this.restartAfterGameOver();
+            if (this.difficulty === 'easy') {
+                this.startGame(this.progress.checkpointLevel, true);
+            } else if (this.currentLevel === 6) {
+                this.startGame(6, true);
+            } else {
+                this.startGame(1);
+            }
         });
 
         this.dom.gameoverHomeBtn.addEventListener('click', () => {
@@ -818,6 +819,7 @@ class Game {
             this.dom.gameoverModal.classList.add('hidden');
             this.dom.controlsModal.classList.add('hidden');
             this.dom.startModal.classList.remove('hidden');
+            this.refreshDifficultySettings();
             this.refreshStartButton();
             this.dom.startBtn.focus();
         });
@@ -1010,6 +1012,7 @@ class Game {
         if (this.wrapper) this.wrapper.classList.remove('screen-glitch');
 
         this.state = 'PLAYING';
+        this.refreshDifficultySettings();
         this.lastTime = performance.now();
 
         this.setWarning(this.t(`УРОВЕНЬ ${this.currentLevel}: СОБЕРИТЕ УГОЛЬ ДЛЯ ПЕЧИ!`), 3000);
@@ -1519,7 +1522,7 @@ class Game {
         const p = this.dom.gameoverModal.querySelector('p');
         if (h2) h2.textContent = title;
         if (p) p.textContent = description;
-        this.dom.restartBtn.textContent = this.gameOverRestartLabel();
+        this.dom.restartBtn.textContent = this.restartButtonLabel();
         this.dom.gameoverModal.classList.remove('hidden');
     }
 
@@ -1563,6 +1566,14 @@ class Game {
             projectile.y <= furnaceBottom + margin;
     }
 
+    saveCoalCheckpoint() {
+        if (this.difficulty === 'easy') return;
+        this.progress.checkpointLevel = this.currentLevel;
+        this.progress.checkpointCoal = this.coalInFurnace;
+        this.saveGameData();
+        this.refreshStartButton();
+    }
+
     depositThrownCoal(projectile) {
         if (projectile.type !== 'coal') return false;
         const furnaceX = this.maze.furnacePos.x * this.maze.tileSize;
@@ -1580,10 +1591,7 @@ class Game {
         if (this.coalInFurnace >= this.coalNeeded) return true;
 
         this.coalInFurnace++;
-        this.progress.checkpointLevel = this.currentLevel;
-        this.progress.checkpointCoal = this.coalInFurnace;
-        this.saveGameData();
-        this.refreshStartButton();
+        this.saveCoalCheckpoint();
         window.soundEngine.playFurnaceStoke();
         this.particleSystem.emitLevelExplosion(
             furnaceX + this.maze.furnacePos.w * this.maze.tileSize / 2,
@@ -2043,10 +2051,7 @@ class Game {
             if (distToFurnace <= this.player.radius + 22) {
                 this.player.coalCount--;
                 this.coalInFurnace++;
-                this.progress.checkpointLevel = this.currentLevel;
-                this.progress.checkpointCoal = this.coalInFurnace;
-                this.saveGameData();
-                this.refreshStartButton();
+                this.saveCoalCheckpoint();
                 window.soundEngine.playFurnaceStoke();
                 this.particleSystem.emitLevelExplosion(furnaceCenterX, furnaceCenterY);
                 this.updateHUD();
@@ -2252,7 +2257,7 @@ class Game {
                 this.wrapper.classList.remove('screen-glitch');
             }
             this.state = 'GAMEOVER';
-            this.dom.restartBtn.textContent = this.gameOverRestartLabel();
+            this.dom.restartBtn.textContent = this.restartButtonLabel();
             this.dom.gameoverModal.classList.remove('hidden');
         }, 1800);
     }

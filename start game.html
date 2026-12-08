@@ -160,22 +160,22 @@
         <div id="controls-modal" class="modal-overlay controls-modal hidden" role="dialog" aria-modal="true" aria-labelledby="controls-title">
             <div class="modal-content controls-modal-content">
                 <h1 id="controls-title">НАСТРОЙКИ</h1>
-                <div class="settings-options-grid">
-                    <section class="settings-option">
-                        <h2 class="settings-category-title">ЯЗЫК</h2>
-                        <div class="settings-language-controls">
-                            <button id="language-en-btn" class="spooky-btn language-choice" type="button">ENGLISH</button>
-                            <button id="language-ru-btn" class="spooky-btn language-choice" type="button">РУССКИЙ</button>
-                        </div>
-                    </section>
-                    <section class="settings-option">
-                        <h2 class="settings-category-title">СЛОЖНОСТЬ</h2>
-                        <div class="settings-difficulty-controls">
-                            <button class="spooky-btn difficulty-choice" type="button" data-difficulty="easy">ЛЁГКАЯ</button>
-                            <button class="spooky-btn difficulty-choice" type="button" data-difficulty="normal">НОРМАЛЬНАЯ</button>
-                            <button class="spooky-btn difficulty-choice" type="button" data-difficulty="hard">СЛОЖНАЯ</button>
-                        </div>
-                    </section>
+                <h2 class="settings-category-title">СЛОЖНОСТЬ</h2>
+                <label class="difficulty-setting" for="difficulty-select">
+                    <span>Уровень сложности</span>
+                    <select id="difficulty-select">
+                        <option value="easy">Лёгкая</option>
+                        <option value="normal">Нормальная</option>
+                        <option value="hard">Сложная</option>
+                    </select>
+                </label>
+                <p id="difficulty-description" class="difficulty-description"></p>
+                <p class="stamina-rules">На всех сложностях: восстановление выносливости вдвое медленнее; после нуля спринт и тень доступны только при полном восстановлении.</p>
+                <p id="difficulty-notice" class="difficulty-notice hidden" role="status"></p>
+                <h2 class="settings-category-title">ЯЗЫК</h2>
+                <div class="settings-language-controls">
+                    <button id="language-en-btn" class="spooky-btn language-choice" type="button">ENGLISH</button>
+                    <button id="language-ru-btn" class="spooky-btn language-choice" type="button">РУССКИЙ</button>
                 </div>
                 <h2 class="settings-category-title">УПРАВЛЕНИЕ</h2>
                 <div class="controls-guide">
@@ -226,15 +226,20 @@
                         <span>Бросить камень или уголь</span>
                         <button class="key-badge key-binding" type="button" data-action="throwItem" data-index="0"></button>
                     </div>
-                    <div class="binding-row binding-help">
-                        <span>Ловушка срабатывает сразу при наступании. Чтобы захватить сработавшую ловушку монстра или перезарядить свою, стойте на разряженной ловушке и удерживайте клавишу активации 2 секунды.</span>
-                    </div>
-                    <div class="binding-row binding-help">
-                        <span>Автоматические шипы поднимаются через 1,5 секунды после наступания и убираются через 3 секунды. Каждый рычаг переключает только связанные с ним шипы. Один рычаг находится у места появления. Поднятые шипы блокируют игрока, но замедляют монстра.</span>
-                    </div>
-                    <div class="binding-row binding-help">
-                        <span>На 4 уровне монстр слышит рычаги и подъём автоматических шипов в пределах слуха. Мышь: направлять луч факела. Подойдите к углю или печи для взаимодействия.</span>
-                    </div>
+                    <details class="binding-help-details">
+                        <summary>ПОДСКАЗКИ ПО ЛОВУШКАМ И УПРАВЛЕНИЮ</summary>
+                        <div class="binding-help-list">
+                            <div class="binding-row binding-help">
+                                <span>Ловушка срабатывает сразу при наступании. Чтобы захватить сработавшую ловушку монстра или перезарядить свою, стойте на разряженной ловушке и удерживайте клавишу активации 2 секунды.</span>
+                            </div>
+                            <div class="binding-row binding-help">
+                                <span>Автоматические шипы поднимаются через 1,5 секунды после наступания и убираются через 3 секунды. Каждый рычаг переключает только связанные с ним шипы. Один рычаг находится у места появления. Поднятые шипы блокируют игрока, но замедляют монстра.</span>
+                            </div>
+                            <div class="binding-row binding-help">
+                                <span>На 4 уровне монстр слышит рычаги и подъём автоматических шипов в пределах слуха. Мышь: направлять луч факела. Подойдите к углю или печи для взаимодействия.</span>
+                            </div>
+                        </div>
+                    </details>
                 </div>
                 <p id="controls-status" class="controls-status" aria-live="polite">Нажмите на клавишу, затем нажмите новую кнопку. Настройки сохраняются в браузере.</p>
                 <button id="controls-close-btn" class="spooky-btn" type="button">НАЗАД</button>
@@ -244,11 +249,11 @@
         <div id="difficulty-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="difficulty-title">
             <div class="modal-content compact-modal-content difficulty-modal-content">
                 <h1 id="difficulty-title">ВЫБЕРИТЕ СЛОЖНОСТЬ</h1>
-                <p>Выбор сохранится и больше не будет появляться при старте.</p>
-                <button class="spooky-btn difficulty-start-choice" type="button" data-difficulty="easy">ЛЁГКАЯ — СОХРАНЕНИЕ ПОСЛЕ КАЖДОГО УРОВНЯ</button>
-                <button class="spooky-btn difficulty-start-choice" type="button" data-difficulty="normal">НОРМАЛЬНАЯ — СТАНДАРТНЫЕ ПРАВИЛА</button>
-                <button class="spooky-btn difficulty-start-choice" type="button" data-difficulty="hard">СЛОЖНАЯ — МОНСТР БЫСТРЕЕ, СТАМИНА ТРАТИТСЯ БЫСТРЕЕ</button>
-                <button id="difficulty-cancel-btn" class="spooky-btn" type="button">НАЗАД</button>
+                <p class="difficulty-options-description">Лёгкая: сохранение после уровня. Нормальная: обычные правила. Сложная: монстр и расход выносливости быстрее в 2 раза.</p>
+                <p class="difficulty-options-description">Выберите сложность при первом запуске; позже её можно изменить в настройках главного меню.</p>
+                <button class="spooky-btn difficulty-choice" type="button" data-difficulty-option="easy">ЛЁГКАЯ</button>
+                <button class="spooky-btn difficulty-choice" type="button" data-difficulty-option="normal">НОРМАЛЬНАЯ</button>
+                <button class="spooky-btn difficulty-choice" type="button" data-difficulty-option="hard">СЛОЖНАЯ</button>
             </div>
         </div>
 

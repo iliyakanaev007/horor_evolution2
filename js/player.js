@@ -52,6 +52,8 @@ class Player {
         this.x = x;
         this.y = y;
         this.stamina = this.maxStamina;
+        this.staminaExhausted = false;
+        this.isSprinting = false;
         this.coalCount = 0;
         this.stoneCount = 0;
         this.bombCount = 0;
@@ -63,7 +65,6 @@ class Player {
         this.lanternFlickerTimer = 0;
         this.isHiding = false;
         this.wasHiding = false;
-        this.staminaExhausted = false;
         this.shadowAlpha = 1.0;
         this.teleportCooldown = 0;
     }
@@ -85,10 +86,10 @@ class Player {
         this.angle = Math.atan2(dy, dx);
 
         // Shadow hiding input is normalized by the game engine from the saved key bindings.
-        const wantsHide = Boolean(keys.hide);
         if (this.staminaExhausted && this.stamina >= this.maxStamina) {
             this.staminaExhausted = false;
         }
+        const wantsHide = Boolean(keys.hide);
         this.isHiding = wantsHide && !this.staminaExhausted && this.stamina > 0;
 
         if (this.isHiding !== this.wasHiding) {
@@ -134,8 +135,8 @@ class Player {
                 this.stamina = Math.max(0, this.stamina - 30 * this.staminaDrainMultiplier * dt);
                 this.speed = this.sprintSpeed;
                 if (this.stamina === 0) {
-                    this.staminaExhausted = true;
                     this.isSprinting = false;
+                    this.staminaExhausted = true;
                     this.speed = this.baseSpeed;
                 }
             } else {
@@ -143,7 +144,7 @@ class Player {
                 this.speed = this.baseSpeed;
                 // Regenerate stamina
                 this.stamina = Math.min(this.maxStamina, this.stamina + 11 * dt);
-                if (this.stamina >= this.maxStamina) {
+                if (this.staminaExhausted && this.stamina >= this.maxStamina) {
                     this.staminaExhausted = false;
                 }
             }
