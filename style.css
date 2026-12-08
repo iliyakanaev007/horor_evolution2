@@ -1390,12 +1390,64 @@ body, html {
 
 .controls-modal-content {
     width: min(740px, calc(100% - 32px));
-    max-height: 88vh;
+    max-height: 96vh;
+    padding: 18px 22px;
+    overflow-y: auto;
+}
+
+.controls-modal-content h1 {
+    margin-bottom: 4px;
+    font-size: clamp(30px, 4vw, 38px);
 }
 
 .controls-modal-content .controls-guide {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     text-align: left;
+    gap: 8px;
+    padding: 10px;
+    margin-bottom: 10px;
+    font-size: 13px;
+}
+
+.settings-category-title {
+    margin: 0 0 6px;
+    color: #dfb2ff;
+    font-size: 16px;
+    letter-spacing: 1px;
+}
+
+.settings-language-controls {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.settings-language-controls .spooky-btn,
+.language-choice {
+    flex: 1;
+    padding: 6px 12px;
+    font-size: 18px;
+}
+
+.language-choice[aria-pressed="true"] {
+    border-color: #dfb2ff;
+    box-shadow: 0 0 12px rgba(223, 178, 255, 0.45);
+}
+
+.compact-modal-content {
+    width: min(440px, calc(100% - 32px));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.compact-modal-content h1 {
+    font-size: clamp(32px, 6vw, 48px);
+}
+
+.surrender-btn {
+    border-color: #9c2635;
+    color: #ff8a91;
 }
 
 .binding-row {
@@ -1427,14 +1479,16 @@ body, html {
 
 .binding-help {
     color: #d8c8b8;
-    font-size: 13px;
+    grid-column: 1 / -1;
+    font-size: 11px;
+    line-height: 1.25;
 }
 
 .controls-status {
     min-height: 1.5em;
-    margin: 0 0 16px !important;
+    margin: 0 0 8px !important;
     color: #ffe28a !important;
-    font-size: 13px !important;
+    font-size: 11px !important;
 }
 
 .brightness-warning {
@@ -1514,6 +1568,37 @@ body, html {
 }
 
 @media (max-width: 680px) {
+    .controls-modal-content {
+        width: calc(100% - 16px);
+        max-height: 96vh;
+        padding: 12px;
+        overflow-y: auto;
+    }
+
+    .controls-modal-content h1 {
+        font-size: 30px;
+    }
+
+    .controls-modal-content .controls-guide {
+        gap: 6px;
+        padding: 8px;
+        font-size: 11px;
+    }
+
+    .controls-modal-content .binding-row {
+        gap: 4px;
+    }
+
+    .controls-modal-content .binding-row .key-binding {
+        min-width: 32px;
+        padding: 3px 4px;
+        font-size: 11px;
+    }
+
+    .controls-modal-content .binding-help {
+        font-size: 10px;
+    }
+
     .start-modal-content {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas:
@@ -1583,6 +1668,48 @@ body, html {
 }
 
 @media (max-height: 700px) {
+    .controls-modal-content {
+        max-height: 96vh;
+        padding: 10px 16px;
+    }
+
+    .controls-modal-content h1 {
+        font-size: 30px;
+        margin-bottom: 2px;
+    }
+
+    .controls-modal-content .settings-category-title {
+        margin-bottom: 4px;
+        font-size: 14px;
+    }
+
+    .controls-modal-content .settings-language-controls {
+        gap: 6px;
+        margin-bottom: 6px;
+    }
+
+    .controls-modal-content .settings-language-controls .spooky-btn,
+    .controls-modal-content > .spooky-btn {
+        padding: 4px 10px;
+        font-size: 16px;
+    }
+
+    .controls-modal-content .controls-guide {
+        gap: 5px;
+        padding: 7px;
+        margin-bottom: 6px;
+    }
+
+    .controls-modal-content .binding-help {
+        font-size: 10px;
+        line-height: 1.15;
+    }
+
+    .controls-modal-content .controls-status {
+        min-height: 1.2em;
+        margin-bottom: 5px !important;
+    }
+
     .start-modal-content {
         gap: 8px 20px;
         padding: 14px 22px;

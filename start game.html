@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -142,7 +142,10 @@
                         КОНТРАСТНЫЕ СТЕНЫ: ВЫКЛ
                     </button>
                     <button id="controls-open-btn" class="spooky-btn controls-open-btn" type="button" aria-haspopup="dialog" aria-controls="controls-modal" aria-expanded="false">
-                        УПРАВЛЕНИЕ
+                        НАСТРОЙКИ
+                    </button>
+                    <button id="exit-game-btn" class="spooky-btn controls-open-btn" type="button">
+                        ВЫЙТИ ИЗ ИГРЫ
                     </button>
                     <button id="tutorial-open-btn" class="spooky-btn controls-open-btn" type="button">
                         ИНТЕРАКТИВНЫЙ ТУТОРИАЛ
@@ -156,7 +159,13 @@
         <!-- MODAL: Controls -->
         <div id="controls-modal" class="modal-overlay controls-modal hidden" role="dialog" aria-modal="true" aria-labelledby="controls-title">
             <div class="modal-content controls-modal-content">
-                <h1 id="controls-title">УПРАВЛЕНИЕ</h1>
+                <h1 id="controls-title">НАСТРОЙКИ</h1>
+                <h2 class="settings-category-title">ЯЗЫК</h2>
+                <div class="settings-language-controls">
+                    <button id="language-en-btn" class="spooky-btn language-choice" type="button">ENGLISH</button>
+                    <button id="language-ru-btn" class="spooky-btn language-choice" type="button">РУССКИЙ</button>
+                </div>
+                <h2 class="settings-category-title">УПРАВЛЕНИЕ</h2>
                 <div class="controls-guide">
                     <div class="binding-row">
                         <span>Движение вверх</span>
@@ -216,7 +225,16 @@
                     </div>
                 </div>
                 <p id="controls-status" class="controls-status" aria-live="polite">Нажмите на клавишу, затем нажмите новую кнопку. Настройки сохраняются в браузере.</p>
-                <button id="controls-close-btn" class="spooky-btn" type="button">НАЗАД В МЕНЮ</button>
+                <button id="controls-close-btn" class="spooky-btn" type="button">НАЗАД</button>
+            </div>
+        </div>
+
+        <div id="pause-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+            <div class="modal-content compact-modal-content">
+                <h1 id="pause-title">ПАУЗА</h1>
+                <button id="pause-continue-btn" class="spooky-btn" type="button">ПРОДОЛЖИТЬ</button>
+                <button id="pause-settings-btn" class="spooky-btn" type="button">НАСТРОЙКИ</button>
+                <button id="pause-surrender-btn" class="spooky-btn surrender-btn" type="button">СДАТЬСЯ</button>
             </div>
         </div>
 
@@ -341,6 +359,7 @@
     <script src="js/particles.js"></script>
     <script src="js/player.js"></script>
     <script src="js/monster.js"></script>
+    <script src="js/localization.js"></script>
     <script src="js/game.js"></script>
 </body>
 </html>
