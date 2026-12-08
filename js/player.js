@@ -16,7 +16,8 @@ class Player {
         // Stealth / Shadow Hiding (Ctrl)
         this.isHiding = false;
         this.wasHiding = false;
-        this.shadowExhausted = false;
+        this.staminaExhausted = false;
+        this.staminaDrainMultiplier = 1;
         this.shadowAlpha = 1.0;
 
         // Teleport cooldown
@@ -62,7 +63,7 @@ class Player {
         this.lanternFlickerTimer = 0;
         this.isHiding = false;
         this.wasHiding = false;
-        this.shadowExhausted = false;
+        this.staminaExhausted = false;
         this.shadowAlpha = 1.0;
         this.teleportCooldown = 0;
     }
@@ -85,10 +86,10 @@ class Player {
 
         // Shadow hiding input is normalized by the game engine from the saved key bindings.
         const wantsHide = Boolean(keys.hide);
-        if (!wantsHide) {
-            this.shadowExhausted = false;
+        if (this.staminaExhausted && this.stamina >= this.maxStamina) {
+            this.staminaExhausted = false;
         }
-        this.isHiding = wantsHide && !this.shadowExhausted && this.stamina > 0;
+        this.isHiding = wantsHide && !this.staminaExhausted && this.stamina > 0;
 
         if (this.isHiding !== this.wasHiding) {
             this.wasHiding = this.isHiding;
@@ -113,9 +114,9 @@ class Player {
             // Hiding in shadows: slowed down, sprint disabled
             this.isSprinting = false;
             this.speed = this.stealthSpeed;
-            this.stamina = Math.max(0, this.stamina - this.maxStamina * 0.33 * dt);
+            this.stamina = Math.max(0, this.stamina - this.maxStamina * 0.33 * this.staminaDrainMultiplier * dt);
             if (this.stamina === 0) {
-                this.shadowExhausted = true;
+                this.staminaExhausted = true;
                 this.isHiding = false;
                 this.wasHiding = false;
                 this.speed = this.baseSpeed;
@@ -126,12 +127,14 @@ class Player {
         } else {
             // Normal movement & sprint
             const wantsSprint = keys.sprint && isMoving;
-            const canSprint = this.isSprinting ? this.stamina > 0 : this.stamina > 5;
+            const canSprint = !this.staminaExhausted &&
+                (this.isSprinting ? this.stamina > 0 : this.stamina > 5);
             if (wantsSprint && canSprint) {
                 this.isSprinting = true;
-                this.stamina = Math.max(0, this.stamina - 30 * dt);
+                this.stamina = Math.max(0, this.stamina - 30 * this.staminaDrainMultiplier * dt);
                 this.speed = this.sprintSpeed;
                 if (this.stamina === 0) {
+                    this.staminaExhausted = true;
                     this.isSprinting = false;
                     this.speed = this.baseSpeed;
                 }
@@ -139,7 +142,10 @@ class Player {
                 this.isSprinting = false;
                 this.speed = this.baseSpeed;
                 // Regenerate stamina
-                this.stamina = Math.min(this.maxStamina, this.stamina + 22 * dt);
+                this.stamina = Math.min(this.maxStamina, this.stamina + 11 * dt);
+                if (this.stamina >= this.maxStamina) {
+                    this.staminaExhausted = false;
+                }
             }
         }
 

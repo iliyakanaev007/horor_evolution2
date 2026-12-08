@@ -26,6 +26,7 @@ class Monster {
         this.chaseSpeed = 152;
         this.chargeSpeed = 275;
         this.currentSpeed = this.patrolSpeed;
+        this.speedMultiplier = 1;
 
         // Timers & AI cooldowns
         this.stateTimer = 0;
@@ -523,7 +524,8 @@ class Monster {
         const len = Math.hypot(dx, dy);
         if (len > 0) {
             this.angle = Math.atan2(dy, dx);
-            const step = this.currentSpeed * maze.getSpikeSpeedMultiplier(this.x, this.y, this.radius) * dt;
+            const step = this.currentSpeed * this.speedMultiplier *
+                maze.getSpikeSpeedMultiplier(this.x, this.y, this.radius) * dt;
             const stepX = (dx / len) * step;
             const stepY = (dy / len) * step;
 
@@ -642,7 +644,8 @@ class Monster {
             }
         } else {
             this.angle = Math.atan2(dy, dx);
-            const step = this.currentSpeed * maze.getSpikeSpeedMultiplier(this.x, this.y, this.radius) * dt;
+            const step = this.currentSpeed * this.speedMultiplier *
+                maze.getSpikeSpeedMultiplier(this.x, this.y, this.radius) * dt;
             this.x += (dx / dist) * step;
             this.y += (dy / dist) * step;
         }

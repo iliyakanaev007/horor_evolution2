@@ -68,6 +68,10 @@ class Game {
         this.mousePos = { x: 0, y: 0 };
         this.mouseWorldPos = { x: 0, y: 0 };
         this.tutorial = null;
+        this.language = 'en';
+        this.difficulty = 'normal';
+        this.difficultyChosen = false;
+        this.settingsReturnToPause = false;
 
         // Game Entities
         this.maze = null;
@@ -165,6 +169,17 @@ class Game {
             controlsModal: document.getElementById('controls-modal'),
             controlsCloseBtn: document.getElementById('controls-close-btn'),
             controlsStatus: document.getElementById('controls-status'),
+            languageEnBtn: document.getElementById('language-en-btn'),
+            languageRuBtn: document.getElementById('language-ru-btn'),
+            difficultyModal: document.getElementById('difficulty-modal'),
+            difficultyCancelBtn: document.getElementById('difficulty-cancel-btn'),
+            difficultyStartChoices: document.querySelectorAll('.difficulty-start-choice'),
+            difficultySettingsChoices: document.querySelectorAll('.difficulty-choice'),
+            exitGameBtn: document.getElementById('exit-game-btn'),
+            pauseModal: document.getElementById('pause-modal'),
+            pauseContinueBtn: document.getElementById('pause-continue-btn'),
+            pauseSettingsBtn: document.getElementById('pause-settings-btn'),
+            pauseSurrenderBtn: document.getElementById('pause-surrender-btn'),
             tutorialOpenBtn: document.getElementById('tutorial-open-btn'),
             tutorialModal: document.getElementById('tutorial-modal'),
             tutorialCanvas: document.getElementById('tutorial-canvas'),
@@ -209,6 +224,10 @@ class Game {
         };
     }
 
+    t(text) {
+        return window.translateGameText(text, this.language);
+    }
+
     cloneBindings(source) {
         return Object.fromEntries(
             Object.entries(source).map(([action, codes]) => [action, [...codes]])
@@ -245,6 +264,11 @@ class Game {
             this.progress.finished = saved.finished === true;
             this.highContrastWalls = saved.highContrastWalls === true;
             this.soundMuted = saved.soundMuted === true;
+            this.language = saved.language === 'ru' ? 'ru' : 'en';
+            this.difficulty = ['easy', 'normal', 'hard'].includes(saved.difficulty)
+                ? saved.difficulty
+                : 'normal';
+            this.difficultyChosen = saved.difficultyChosen === true;
 
             if (saved.bindings && typeof saved.bindings === 'object') {
                 const candidate = this.cloneBindings(this.defaultBindings);
@@ -298,6 +322,9 @@ class Game {
             finished: this.progress.finished,
             highContrastWalls: this.highContrastWalls,
             soundMuted: this.soundMuted,
+            language: this.language,
+            difficulty: this.difficulty,
+            difficultyChosen: this.difficultyChosen,
             bindings: this.bindings
         };
 
@@ -314,37 +341,127 @@ class Game {
     }
 
     applySavedSettings() {
+        window.applyUILanguage(this.language);
         this.dom.wallContrastBtns.forEach((button) => {
             button.setAttribute('aria-pressed', String(this.highContrastWalls));
-            button.textContent = `КОНТРАСТНЫЕ СТЕНЫ: ${this.highContrastWalls ? 'ВКЛ' : 'ВЫКЛ'}`;
+            button.textContent = this.t(`КОНТРАСТНЫЕ СТЕНЫ: ${this.highContrastWalls ? 'ВКЛ' : 'ВЫКЛ'}`);
         });
+        this.refreshLanguageButton();
+        this.refreshDifficultyButtons();
         this.refreshHUDBindings();
         this.refreshSoundButton();
     }
 
     refreshHUDBindings() {
-        this.dom.staminaLabel.textContent = `ВЫНОСЛИВОСТЬ [${this.keyName(this.bindings.sprint[0])}]:`;
-        this.dom.stealthText.textContent = `ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: НЕАКТИВНО`;
+        this.dom.staminaLabel.textContent = `${this.t('ВЫНОСЛИВОСТЬ')} [${this.t(this.keyName(this.bindings.sprint[0]))}]:`;
+        this.dom.stealthText.textContent = this.t(`ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: НЕАКТИВНО`);
     }
 
     refreshSoundButton() {
         const state = this.soundMuted ? '🔇 ЗВУК: ВЫКЛ' : '🔊 ЗВУК: ВКЛ';
-        this.dom.soundBtn.textContent = `${state} [${this.keyName(this.bindings.toggleSound[0])}]`;
+        this.dom.soundBtn.textContent = `${this.t(state)} [${this.t(this.keyName(this.bindings.toggleSound[0]))}]`;
+    }
+
+    refreshLanguageButton() {
+        this.dom.languageEnBtn.setAttribute('aria-pressed', String(this.language === 'en'));
+        this.dom.languageRuBtn.setAttribute('aria-pressed', String(this.language === 'ru'));
+    }
+
+    refreshDifficultyButtons() {
+        [...this.dom.difficultySettingsChoices, ...this.dom.difficultyStartChoices].forEach((button) => {
+            button.setAttribute('aria-pressed', String(button.dataset.difficulty === this.difficulty));
+        });
+    }
+
+    startFromMenu() {
+        window.soundEngine.init();
+        window.soundEngine.resume();
+        if (window.soundEngine.isMuted !== this.soundMuted) {
+            window.soundEngine.toggleMute();
+        }
+
+        if (!this.difficultyChosen) {
+            this.refreshDifficultyButtons();
+            this.dom.difficultyModal.classList.remove('hidden');
+            const selected = this.dom.difficultyModal.querySelector(`[data-difficulty="${this.difficulty}"]`);
+            if (selected) selected.focus();
+            return;
+        }
+
+        this.startSavedProgress();
+    }
+
+    startSavedProgress() {
+        if (this.progress.finished) {
+            this.startGame(1);
+        } else if (this.progress.checkpointLevel === 6) {
+            this.startGame(6, true);
+        } else if (this.difficulty === 'easy' && this.progress.checkpointLevel > 1) {
+            this.startGame(this.progress.checkpointLevel, true);
+        } else {
+            this.startGame(1);
+        }
+    }
+
+    restartAfterGameOver() {
+        if (this.currentLevel === 6) {
+            this.startGame(6, true);
+        } else if (this.difficulty === 'easy') {
+            this.startGame(this.progress.checkpointLevel, true);
+        } else {
+            this.startGame(1);
+        }
+    }
+
+    gameOverRestartLabel() {
+        if (this.currentLevel === 6) return this.t('ПРОДОЛЖИТЬ УРОВЕНЬ 6');
+        if (this.difficulty === 'easy') {
+            return this.t(`ПРОДОЛЖИТЬ: УРОВЕНЬ ${this.progress.checkpointLevel}`);
+        }
+        return this.t('НАЧАТЬ ЗАНОВО С УРОВНЯ 1');
+    }
+
+    chooseDifficulty(difficulty, fromStartPrompt = false) {
+        if (!['easy', 'normal', 'hard'].includes(difficulty)) {
+            console.warn('Unsupported difficulty selected:', difficulty);
+            return;
+        }
+        if (this.state !== 'START') {
+            this.dom.controlsStatus.textContent = this.t('Сложность можно изменить только в главном меню.');
+            return;
+        }
+
+        this.difficulty = difficulty;
+        if (fromStartPrompt) {
+            this.difficultyChosen = true;
+            this.dom.difficultyModal.classList.add('hidden');
+        }
+        this.refreshDifficultyButtons();
+        this.refreshStartButton();
+        this.saveGameData();
+
+        if (fromStartPrompt) this.startSavedProgress();
+        else this.dom.controlsStatus.textContent = this.t('Сложность сохранена.');
     }
 
     refreshStartButton() {
         if (this.progress.finished) {
-            this.dom.startBtn.textContent = 'НАЧАТЬ НОВУЮ ИГРУ';
-            this.dom.saveStatus.textContent = 'Финальный уровень пройден. Прогресс сохранён в этом браузере.';
+            this.dom.startBtn.textContent = this.t('НАЧАТЬ НОВУЮ ИГРУ');
+            this.dom.saveStatus.textContent = this.t('Финальный уровень пройден. Прогресс сохранён в этом браузере.');
         } else if (this.progress.checkpointLevel === 6) {
-            this.dom.startBtn.textContent = 'ПРОДОЛЖИТЬ: УРОВЕНЬ 6';
-            this.dom.saveStatus.textContent = 'Сохранён уровень 6. Уголь в печи не сохраняется.';
+            this.dom.startBtn.textContent = this.t('ПРОДОЛЖИТЬ: УРОВЕНЬ 6');
+            this.dom.saveStatus.textContent = this.t('Сохранён уровень 6. Уголь в печи не сохраняется.');
+        } else if (this.difficulty === 'easy' && this.progress.checkpointLevel > 1) {
+            this.dom.startBtn.textContent = this.t(`ПРОДОЛЖИТЬ: УРОВЕНЬ ${this.progress.checkpointLevel}`);
+            this.dom.saveStatus.textContent = this.t(`Лёгкая сложность: сохранён уровень ${this.progress.checkpointLevel}.`);
         } else {
-            this.dom.startBtn.textContent = 'НАЧАТЬ ИГРУ';
-            this.dom.saveStatus.textContent = 'Уровни 1–5 начинаются заново. Продолжить можно только с уровня 6.';
+            this.dom.startBtn.textContent = this.t('НАЧАТЬ ИГРУ');
+            this.dom.saveStatus.textContent = this.t('Уровни 1–5 начинаются заново. Продолжить можно только с уровня 6.');
         }
+        this.refreshLanguageButton();
+        this.refreshDifficultyButtons();
         if (this.storageWarning) {
-            this.dom.saveStatus.textContent = this.storageWarning;
+            this.dom.saveStatus.textContent = this.t(this.storageWarning);
         }
     }
 
@@ -390,8 +507,8 @@ class Game {
             const index = Number(button.dataset.index);
             const code = this.bindings[action] && this.bindings[action][index];
             if (!code) return;
-            button.textContent = this.keyName(code);
-            button.setAttribute('aria-label', `Изменить клавишу «${this.keyName(code)}»`);
+            button.textContent = this.t(this.keyName(code));
+            button.setAttribute('aria-label', this.t(`Изменить клавишу «${this.keyName(code)}»`));
         });
         this.refreshSoundButton();
         this.refreshHUDBindings();
@@ -401,7 +518,7 @@ class Game {
         if (this.bindingCapture) this.bindingCapture.classList.remove('is-capturing');
         this.bindingCapture = button;
         button.classList.add('is-capturing');
-        this.dom.controlsStatus.textContent = 'Нажмите клавишу для назначения. Esc — отмена.';
+        this.dom.controlsStatus.textContent = this.t('Нажмите клавишу для назначения. Esc — отмена.');
     }
 
     finishBindingCapture(code) {
@@ -414,7 +531,7 @@ class Game {
         );
 
         if (conflicts) {
-            this.dom.controlsStatus.textContent = `Клавиша ${this.keyName(code)} уже назначена. Выберите другую.`;
+            this.dom.controlsStatus.textContent = this.t(`Клавиша ${this.keyName(code)} уже назначена. Выберите другую.`);
             button.classList.remove('is-capturing');
             this.bindingCapture = null;
             return;
@@ -425,7 +542,7 @@ class Game {
         this.bindingCapture = null;
         this.refreshBindingButtons();
         this.saveGameData();
-        this.dom.controlsStatus.textContent = `Назначено: ${this.keyName(code)}. Настройки сохранены.`;
+        this.dom.controlsStatus.textContent = this.t(`Назначено: ${this.keyName(code)}. Настройки сохранены.`);
     }
 
     isActionDown(action) {
@@ -441,6 +558,86 @@ class Game {
             sprint: this.isActionDown('sprint'),
             hide: this.isActionDown('hide')
         };
+    }
+
+    setLanguage(language) {
+        this.language = language === 'ru' ? 'ru' : 'en';
+        window.applyUILanguage(this.language);
+        this.refreshLanguageButton();
+        this.refreshStartButton();
+        this.dom.wallContrastBtns.forEach((button) => {
+            button.textContent = this.t(`КОНТРАСТНЫЕ СТЕНЫ: ${this.highContrastWalls ? 'ВКЛ' : 'ВЫКЛ'}`);
+        });
+        this.refreshBindingButtons();
+        this.refreshSoundButton();
+        this.refreshHUDBindings();
+        if (this.player) this.updateHUD();
+        if (this.tutorial) this.updateTutorialPanel();
+        this.saveGameData();
+    }
+
+    openSettings() {
+        this.settingsReturnToPause = this.state === 'PAUSED';
+        if (this.settingsReturnToPause) this.dom.pauseModal.classList.add('hidden');
+        this.dom.controlsModal.classList.remove('hidden');
+        this.dom.controlsOpenBtn.setAttribute('aria-expanded', 'true');
+        this.dom.controlsCloseBtn.focus();
+    }
+
+    closeSettings() {
+        if (this.bindingCapture) {
+            this.bindingCapture.classList.remove('is-capturing');
+            this.bindingCapture = null;
+        }
+        this.dom.controlsModal.classList.add('hidden');
+        this.dom.controlsOpenBtn.setAttribute('aria-expanded', 'false');
+        if (this.settingsReturnToPause && this.state === 'PAUSED') {
+            this.dom.pauseModal.classList.remove('hidden');
+            this.dom.pauseContinueBtn.focus();
+        } else {
+            this.dom.controlsOpenBtn.focus();
+        }
+        this.settingsReturnToPause = false;
+    }
+
+    openPauseMenu() {
+        if (this.state !== 'PLAYING') return;
+        this.state = 'PAUSED';
+        this.keys = {};
+        this.dom.pauseModal.classList.remove('hidden');
+        this.dom.pauseContinueBtn.focus();
+    }
+
+    resumeGame() {
+        if (this.state !== 'PAUSED') return;
+        this.dom.pauseModal.classList.add('hidden');
+        this.state = 'PLAYING';
+        this.keys = {};
+        this.lastTime = performance.now();
+    }
+
+    surrenderGame() {
+        if (this.state !== 'PAUSED') return;
+        this.dom.pauseModal.classList.add('hidden');
+        this.state = 'GAMEOVER';
+        window.soundEngine.setChaseIntensity(0);
+        const title = 'ВЫ СДАЛИСЬ';
+        const description = 'Вы покинули лабиринт.';
+        const h2 = this.dom.gameoverModal.querySelector('h2');
+        const p = this.dom.gameoverModal.querySelector('p');
+        if (h2) h2.textContent = this.t(title);
+        if (p) p.textContent = this.t(description);
+        this.dom.restartBtn.textContent = this.gameOverRestartLabel();
+        this.dom.gameoverModal.classList.remove('hidden');
+    }
+
+    exitGame() {
+        window.close();
+        window.setTimeout(() => {
+            if (!window.closed) {
+                this.dom.saveStatus.textContent = this.t('Браузер не разрешил закрыть эту вкладку. Закройте её вручную.');
+            }
+        }, 50);
     }
 
     setupEvents() {
@@ -460,15 +657,39 @@ class Game {
                 if (e.code === 'Escape') {
                     this.bindingCapture.classList.remove('is-capturing');
                     this.bindingCapture = null;
-                    this.dom.controlsStatus.textContent = 'Назначение отменено.';
+                    this.dom.controlsStatus.textContent = this.t('Назначение отменено.');
                     return;
                 }
                 if (this.isBindableCode(e.code)) {
                     this.finishBindingCapture(e.code);
                 } else {
-                    this.dom.controlsStatus.textContent = 'Эту клавишу нельзя назначить. Выберите другую.';
+                    this.dom.controlsStatus.textContent = this.t('Эту клавишу нельзя назначить. Выберите другую.');
                 }
                 return;
+            }
+
+            if (e.code === 'Escape') {
+                if (!this.dom.difficultyModal.classList.contains('hidden')) {
+                    this.dom.difficultyModal.classList.add('hidden');
+                    this.dom.startBtn.focus();
+                    e.preventDefault();
+                    return;
+                }
+                if (!this.dom.controlsModal.classList.contains('hidden')) {
+                    this.closeSettings();
+                    e.preventDefault();
+                    return;
+                }
+                if (this.state === 'PLAYING') {
+                    this.openPauseMenu();
+                    e.preventDefault();
+                    return;
+                }
+                if (this.state === 'PAUSED') {
+                    this.resumeGame();
+                    e.preventDefault();
+                    return;
+                }
             }
 
             this.keys[e.code] = true;
@@ -532,26 +753,25 @@ class Game {
             }
         });
 
-        this.dom.startBtn.addEventListener('click', () => {
-            window.soundEngine.init();
-            window.soundEngine.resume();
-            if (window.soundEngine.isMuted !== this.soundMuted) {
-                window.soundEngine.toggleMute();
-            }
-            if (this.progress.finished) {
-                this.startGame(1);
-            } else if (this.progress.checkpointLevel === 6) {
-                this.startGame(6, true);
-            } else {
-                this.startGame(1);
-            }
+        this.dom.startBtn.addEventListener('click', () => this.startFromMenu());
+        this.dom.difficultyCancelBtn.addEventListener('click', () => {
+            this.dom.difficultyModal.classList.add('hidden');
+            this.dom.startBtn.focus();
+        });
+        this.dom.difficultyStartChoices.forEach((button) => {
+            button.addEventListener('click', () => this.chooseDifficulty(button.dataset.difficulty, true));
+        });
+        this.dom.difficultySettingsChoices.forEach((button) => {
+            button.addEventListener('click', () => this.chooseDifficulty(button.dataset.difficulty));
         });
 
-        this.dom.controlsOpenBtn.addEventListener('click', () => {
-            this.dom.controlsModal.classList.remove('hidden');
-            this.dom.controlsOpenBtn.setAttribute('aria-expanded', 'true');
-            this.dom.controlsCloseBtn.focus();
-        });
+        this.dom.controlsOpenBtn.addEventListener('click', () => this.openSettings());
+        this.dom.languageEnBtn.addEventListener('click', () => this.setLanguage('en'));
+        this.dom.languageRuBtn.addEventListener('click', () => this.setLanguage('ru'));
+        this.dom.exitGameBtn.addEventListener('click', () => this.exitGame());
+        this.dom.pauseContinueBtn.addEventListener('click', () => this.resumeGame());
+        this.dom.pauseSettingsBtn.addEventListener('click', () => this.openSettings());
+        this.dom.pauseSurrenderBtn.addEventListener('click', () => this.surrenderGame());
 
         this.dom.tutorialOpenBtn.addEventListener('click', () => this.openTutorial());
         this.dom.tutorialCloseBtn.addEventListener('click', () => this.closeTutorial());
@@ -567,15 +787,7 @@ class Game {
             }
         });
 
-        this.dom.controlsCloseBtn.addEventListener('click', () => {
-            if (this.bindingCapture) {
-                this.bindingCapture.classList.remove('is-capturing');
-                this.bindingCapture = null;
-            }
-            this.dom.controlsModal.classList.add('hidden');
-            this.dom.controlsOpenBtn.setAttribute('aria-expanded', 'false');
-            this.dom.controlsOpenBtn.focus();
-        });
+        this.dom.controlsCloseBtn.addEventListener('click', () => this.closeSettings());
 
         this.dom.controlsModal.querySelectorAll('.key-binding').forEach((button) => {
             button.addEventListener('click', () => this.beginBindingCapture(button));
@@ -586,7 +798,7 @@ class Game {
                 this.highContrastWalls = !this.highContrastWalls;
                 this.dom.wallContrastBtns.forEach((toggle) => {
                     toggle.setAttribute('aria-pressed', String(this.highContrastWalls));
-                    toggle.textContent = `КОНТРАСТНЫЕ СТЕНЫ: ${this.highContrastWalls ? 'ВКЛ' : 'ВЫКЛ'}`;
+                    toggle.textContent = this.t(`КОНТРАСТНЫЕ СТЕНЫ: ${this.highContrastWalls ? 'ВКЛ' : 'ВЫКЛ'}`);
                 });
                 this.saveGameData();
             });
@@ -597,11 +809,7 @@ class Game {
         });
 
         this.dom.restartBtn.addEventListener('click', () => {
-            if (this.currentLevel === 6) {
-                this.startGame(6, true);
-            } else {
-                this.startGame(1);
-            }
+            this.restartAfterGameOver();
         });
 
         this.dom.gameoverHomeBtn.addEventListener('click', () => {
@@ -669,7 +877,7 @@ class Game {
 
     setWarning(text, duration = 2200) {
         if (!this.dom.warningBanner) return;
-        this.dom.warningBanner.textContent = text;
+        this.dom.warningBanner.textContent = this.t(text);
         this.dom.warningBanner.style.opacity = '1';
         clearTimeout(this.warningTimeout);
         this.warningTimeout = setTimeout(() => {
@@ -708,7 +916,7 @@ class Game {
         window.soundEngine.playTrapTrigger();
 
         if (this.currentLevel === 1) {
-            this.setWarning("ЛОВУШКА ЩЁЛКНУЛА, НО МОНСТР СПИТ И НЕ РЕАГИРУЕТ.", 2600);
+            this.setWarning("ЛОВУШКА ЩЁЛКНУЛА.", 2600);
         } else {
             this.monster.investigateTrap(trap);
             this.setWarning(
@@ -724,6 +932,9 @@ class Game {
         clearTimeout(this.cutsceneTimeout);
         this.cutsceneTimeout = null;
         this.dom.endingCutscene.classList.add('hidden');
+        this.dom.pauseModal.classList.add('hidden');
+        this.dom.controlsModal.classList.add('hidden');
+        this.dom.difficultyModal.classList.add('hidden');
         this.currentLevel = level;
         this.trapActivationRequested = false;
         this.leverActivationRequested = false;
@@ -754,10 +965,12 @@ class Game {
         const pStartX = (this.maze.furnacePos.x + 1) * this.maze.tileSize;
         const pStartY = (this.maze.furnacePos.y + 3) * this.maze.tileSize;
         this.player = new Player(pStartX, pStartY);
+        this.player.staminaDrainMultiplier = this.difficulty === 'hard' ? 2 : 1;
 
         // Monster
         const monsterSpawn = this.maze.getMonsterSpawn();
         this.monster = new Monster(monsterSpawn.x, monsterSpawn.y);
+        this.monster.speedMultiplier = this.difficulty === 'hard' ? 2 : 1;
         this.monster.setLevel(this.currentLevel, monsterSpawn.x, monsterSpawn.y);
         const openingCenter = {
             x: (this.maze.furnacePos.x + 2.5) * this.maze.tileSize,
@@ -785,26 +998,27 @@ class Game {
         // Hide modals & jumpscare
         this.dom.startModal.classList.add('hidden');
         this.dom.controlsModal.classList.add('hidden');
+        this.dom.pauseModal.classList.add('hidden');
         this.dom.levelModal.classList.add('hidden');
         this.dom.gameoverModal.classList.add('hidden');
         this.dom.victoryModal.classList.add('hidden');
         const h2 = this.dom.gameoverModal.querySelector('h2');
         const p = this.dom.gameoverModal.querySelector('p');
-        if (h2) h2.textContent = 'МОНСТР ПОЙМАЛ ВАС';
-        if (p) p.textContent = 'Огонь в печи угас, и тень поглотила вашу душу...';
+        if (h2) h2.textContent = this.t('МОНСТР ПОЙМАЛ ВАС');
+        if (p) p.textContent = this.t('Огонь в печи угас, и тень поглотила вашу душу...');
         if (this.dom.jumpscareOverlay) this.dom.jumpscareOverlay.classList.remove('active');
         if (this.wrapper) this.wrapper.classList.remove('screen-glitch');
 
         this.state = 'PLAYING';
         this.lastTime = performance.now();
 
-        this.setWarning(`УРОВЕНЬ ${this.currentLevel}: СОБЕРИТЕ УГОЛЬ ДЛЯ ПЕЧИ!`, 3000);
+        this.setWarning(this.t(`УРОВЕНЬ ${this.currentLevel}: СОБЕРИТЕ УГОЛЬ ДЛЯ ПЕЧИ!`), 3000);
     }
 
     updateHUD() {
         const config = this.levelData[this.currentLevel];
-        this.dom.levelTitle.textContent = config.title;
-        this.dom.monsterAbility.textContent = config.abilityName;
+        this.dom.levelTitle.textContent = this.t(config.title);
+        this.dom.monsterAbility.textContent = this.t(config.abilityName);
 
         this.dom.coalSlots.innerHTML = '';
         for (let i = 0; i < this.coalNeeded; i++) {
@@ -817,28 +1031,28 @@ class Game {
             const capacity = 1 + this.player.pocketUpgradeCount;
             const carried = this.player.coalCount + this.player.stoneCount + this.player.bombCount;
             const items = [];
-            if (this.player.stoneCount > 0) items.push(`КАМЕНЬ ×${this.player.stoneCount}`);
-            if (this.player.bombCount > 0) items.push(`БОМБА ×${this.player.bombCount}`);
-            if (this.player.coalCount > 0) items.push(`УГОЛЬ ×${this.player.coalCount}`);
-            const throwButton = this.keyName(this.bindings.throwItem[0]);
-            this.dom.inventoryText.textContent = `${items.join(' + ')} (${carried}/${capacity}) — ${throwButton}: БРОСИТЬ`;
+            if (this.player.stoneCount > 0) items.push(`${this.t('КАМЕНЬ')} ×${this.player.stoneCount}`);
+            if (this.player.bombCount > 0) items.push(`${this.t('БОМБА')} ×${this.player.bombCount}`);
+            if (this.player.coalCount > 0) items.push(`${this.t('УГОЛЬ')} ×${this.player.coalCount}`);
+            const throwButton = this.t(this.keyName(this.bindings.throwItem[0]));
+            this.dom.inventoryText.textContent = `${items.join(' + ')} (${carried}/${capacity}) — ${throwButton}: ${this.t('БРОСИТЬ')}`;
             this.dom.inventoryText.style.color = '#ff9900';
         } else if (this.player && this.player.pocketUpgradeCount > 0) {
             const capacity = 1 + this.player.pocketUpgradeCount;
-            this.dom.inventoryText.textContent = `РЮКЗАК ПУСТ: 0/${capacity} (УЛУЧШЕНИЙ: ${this.player.pocketUpgradeCount})`;
+            this.dom.inventoryText.textContent = this.t(`РЮКЗАК ПУСТ: 0/${capacity} (УЛУЧШЕНИЙ: ${this.player.pocketUpgradeCount})`);
             this.dom.inventoryText.style.color = '#9dff8a';
         } else {
-            this.dom.inventoryText.textContent = "КАРМАНЫ ПУСТЫ (ИЩИТЕ УГОЛЬ ИЛИ КАМНИ)";
+            this.dom.inventoryText.textContent = this.t("КАРМАНЫ ПУСТЫ (ИЩИТЕ УГОЛЬ ИЛИ КАМНИ)");
             this.dom.inventoryText.style.color = '#aaaaaa';
         }
 
         if (this.dom.stealthBadge && this.dom.stealthText && this.player) {
             if (this.player.isHiding) {
                 this.dom.stealthBadge.classList.add('active');
-                this.dom.stealthText.textContent = `ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: В ТЕНЯХ (−33%/С)`;
+                this.dom.stealthText.textContent = this.t(`ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: В ТЕНЯХ (−33%/С)`);
             } else {
                 this.dom.stealthBadge.classList.remove('active');
-                this.dom.stealthText.textContent = `ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: НЕАКТИВНО`;
+                this.dom.stealthText.textContent = this.t(`ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: НЕАКТИВНО`);
             }
         }
     }
@@ -1027,10 +1241,10 @@ class Game {
                 this.tutorial.grid[pos.y][pos.x] = 2;
             });
         }
-        this.dom.tutorialProgress.textContent = `ШАГ ${this.tutorial.step + 1} ИЗ ${steps.length}`;
-        this.dom.tutorialStepTitle.textContent = step.title;
-        this.dom.tutorialStepText.textContent = step.text;
-        this.dom.tutorialTask.textContent = step.task;
+        this.dom.tutorialProgress.textContent = this.t(`ШАГ ${this.tutorial.step + 1} ИЗ ${steps.length}`);
+        this.dom.tutorialStepTitle.textContent = this.t(step.title);
+        this.dom.tutorialStepText.textContent = this.t(step.text);
+        this.dom.tutorialTask.textContent = this.t(step.task);
         this.dom.tutorialPrevBtn.disabled = this.tutorial.step === 0;
         this.dom.tutorialNextBtn.disabled = this.tutorial.step === steps.length - 1;
     }
@@ -1305,9 +1519,7 @@ class Game {
         const p = this.dom.gameoverModal.querySelector('p');
         if (h2) h2.textContent = title;
         if (p) p.textContent = description;
-        this.dom.restartBtn.textContent = this.currentLevel === 6
-            ? 'ПРОДОЛЖИТЬ УРОВЕНЬ 6'
-            : 'НАЧАТЬ ЗАНОВО С УРОВНЯ 1';
+        this.dom.restartBtn.textContent = this.gameOverRestartLabel();
         this.dom.gameoverModal.classList.remove('hidden');
     }
 
@@ -1653,10 +1865,10 @@ class Game {
         if (this.dom.stealthBadge && this.dom.stealthText) {
             if (this.player.isHiding) {
                 this.dom.stealthBadge.classList.add('active');
-                this.dom.stealthText.textContent = `ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: В ТЕНЯХ (−33%/С)`;
+                this.dom.stealthText.textContent = this.t(`ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: В ТЕНЯХ (−33%/С)`);
             } else {
                 this.dom.stealthBadge.classList.remove('active');
-                this.dom.stealthText.textContent = `ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: НЕАКТИВНО`;
+                this.dom.stealthText.textContent = this.t(`ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: НЕАКТИВНО`);
             }
         }
 
@@ -2020,8 +2232,8 @@ class Game {
 
         const h2 = this.dom.gameoverModal.querySelector('h2');
         const p = this.dom.gameoverModal.querySelector('p');
-        if (h2) h2.textContent = 'МОНСТР ПОЙМАЛ ВАС';
-        if (p) p.textContent = 'Огонь в печи угас, и тень поглотила вашу душу...';
+        if (h2) h2.textContent = this.t('МОНСТР ПОЙМАЛ ВАС');
+        if (p) p.textContent = this.t('Огонь в печи угас, и тень поглотила вашу душу...');
 
         // Show terrifying jumpscare overlay with roaring image
         if (this.dom.jumpscareOverlay) {
@@ -2040,9 +2252,7 @@ class Game {
                 this.wrapper.classList.remove('screen-glitch');
             }
             this.state = 'GAMEOVER';
-            this.dom.restartBtn.textContent = this.currentLevel === 6
-                ? 'ПРОДОЛЖИТЬ УРОВЕНЬ 6'
-                : 'НАЧАТЬ ЗАНОВО С УРОВНЯ 1';
+            this.dom.restartBtn.textContent = this.gameOverRestartLabel();
             this.dom.gameoverModal.classList.remove('hidden');
         }, 1800);
     }
@@ -2071,20 +2281,20 @@ class Game {
 
         if (this.currentLevel === 5) {
             this.state = 'VICTORY';
-            this.dom.victoryTitle.textContent = "ВЫ СБЕЖАЛИ ИЗ ЛАБИРИНТА";
-            this.dom.victorySubtitle.textContent = "НО МОНСТР ОСТАЛСЯ В ЖИВЫХ";
-            this.dom.victoryText.textContent = "Вы сбежали из лабиринта, но монстр остался в живых.";
+            this.dom.victoryTitle.textContent = this.t("ВЫ СБЕЖАЛИ ИЗ ЛАБИРИНТА");
+            this.dom.victorySubtitle.textContent = this.t("НО МОНСТР ОСТАЛСЯ В ЖИВЫХ");
+            this.dom.victoryText.textContent = this.t("Вы сбежали из лабиринта, но монстр остался в живых.");
             this.dom.optionalLevelBtn.classList.remove('hidden');
-            this.dom.victoryRestartBtn.textContent = "ИГРАТЬ ЗАНОВО";
+            this.dom.victoryRestartBtn.textContent = this.t("ИГРАТЬ ЗАНОВО");
             this.dom.victoryModal.classList.remove('hidden');
             return;
         }
 
         this.state = 'LEVEL_UP';
         const nextConfig = this.levelData[this.currentLevel + 1];
-        this.dom.levelModalTitle.textContent = `ПЕЧЬ РАЗОЖЖЕНА!`;
-        this.dom.levelModalAbility.textContent = nextConfig.abilityName;
-        this.dom.levelModalDesc.textContent = nextConfig.abilityDesc;
+        this.dom.levelModalTitle.textContent = this.t('ПЕЧЬ РАЗОЖЖЕНА!');
+        this.dom.levelModalAbility.textContent = this.t(nextConfig.abilityName);
+        this.dom.levelModalDesc.textContent = this.t(nextConfig.abilityDesc);
         this.dom.levelModal.classList.remove('hidden');
     }
 
@@ -2092,7 +2302,7 @@ class Game {
         this.state = 'CUTSCENE';
         this.dom.victoryModal.classList.add('hidden');
         this.dom.optionalLevelBtn.classList.add('hidden');
-        this.dom.cutsceneCaption.textContent = "Земля дрожит. Стены лабиринта начинают рушиться...";
+        this.dom.cutsceneCaption.textContent = this.t("Земля дрожит. Стены лабиринта начинают рушиться...");
         this.dom.cutsceneScene.className = 'cutscene-scene collapse';
         this.dom.endingCutscene.classList.remove('hidden');
 
@@ -2112,7 +2322,7 @@ class Game {
 
             const scene = scenes[sceneIndex];
             this.dom.cutsceneScene.className = `cutscene-scene ${scene.phase}`;
-            this.dom.cutsceneCaption.textContent = scene.caption;
+            this.dom.cutsceneCaption.textContent = this.t(scene.caption);
             this.cutsceneTimeout = setTimeout(advanceScene, 2800);
         };
 
@@ -2124,11 +2334,11 @@ class Game {
         this.cutsceneTimeout = null;
         this.dom.endingCutscene.classList.add('hidden');
         this.state = 'VICTORY';
-        this.dom.victoryTitle.textContent = "ПОБЕДА?";
-        this.dom.victorySubtitle.textContent = "ЛАБИРИНТ ИСЧЕЗ";
-        this.dom.victoryText.textContent = "Монстр исчез вместе с лабиринтом, и вы вместе с ним... Победа?";
+        this.dom.victoryTitle.textContent = this.t("ПОБЕДА?");
+        this.dom.victorySubtitle.textContent = this.t("ЛАБИРИНТ ИСЧЕЗ");
+        this.dom.victoryText.textContent = this.t("Монстр исчез вместе с лабиринтом, и вы вместе с ним... Победа?");
         this.dom.optionalLevelBtn.classList.add('hidden');
-        this.dom.victoryRestartBtn.textContent = "ИГРАТЬ ЗАНОВО";
+        this.dom.victoryRestartBtn.textContent = this.t("ИГРАТЬ ЗАНОВО");
         this.dom.victoryModal.classList.remove('hidden');
     }
 
@@ -2300,11 +2510,11 @@ class Game {
 
         ctx.fillStyle = '#e0d0c0';
         ctx.font = '16px Roboto';
-        ctx.fillText(`Рюкзак: камень ${t.inventory.stone} | уголь ${t.inventory.coal} | бомба ${t.inventory.bomb}`, 12, 20);
-        ctx.fillText(`Уголь в печи: ${t.coalInFurnace}`, 12, 42);
-        ctx.fillText(t.monster.stunTimer > 0
+        ctx.fillText(this.t(`Рюкзак: камень ${t.inventory.stone} | уголь ${t.inventory.coal} | бомба ${t.inventory.bomb}`), 12, 20);
+        ctx.fillText(this.t(`Уголь в печи: ${t.coalInFurnace}`), 12, 42);
+        ctx.fillText(this.t(t.monster.stunTimer > 0
             ? `Монстр оглушён: ${t.monster.stunTimer.toFixed(1)}с`
-            : 'Монстр активен', 12, 64);
+            : 'Монстр активен'), 12, 64);
 
         if (t.player.hasMap) {
             this.drawMiniMap(
@@ -2326,10 +2536,10 @@ class Game {
             ctx.font = 'bold 22px Roboto';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(t.failureMessage, canvas.width / 2, canvas.height / 2 - 12, canvas.width - 40);
+            ctx.fillText(this.t(t.failureMessage), canvas.width / 2, canvas.height / 2 - 12, canvas.width - 40);
             ctx.fillStyle = '#f3e7d8';
             ctx.font = '15px Roboto';
-            ctx.fillText('Сбросьте карту или перейдите к следующему шагу.', canvas.width / 2, canvas.height / 2 + 24);
+            ctx.fillText(this.t('Сбросьте карту или перейдите к следующему шагу.'), canvas.width / 2, canvas.height / 2 + 24);
             ctx.textAlign = 'start';
             ctx.textBaseline = 'alphabetic';
         }
@@ -3127,7 +3337,7 @@ class Game {
         ctx.font = 'bold 11px sans-serif';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(player.hasCompass ? 'КАРТА + КОМПАС' : 'КАРТА', panelX + 7, panelY + 11);
+        ctx.fillText(this.t(player.hasCompass ? 'КАРТА + КОМПАС' : 'КАРТА'), panelX + 7, panelY + 11);
 
         for (let y = 0; y < maze.rows; y++) {
             for (let x = 0; x < maze.cols; x++) {
