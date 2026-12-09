@@ -15,6 +15,32 @@ const ENGLISH_TEXT = {
     'КОНТРАСТНЫЕ СТЕНЫ: ВКЛ': 'HIGH-CONTRAST WALLS: ON',
     'УПРАВЛЕНИЕ': 'CONTROLS',
     'НАСТРОЙКИ': 'SETTINGS',
+    'СЛОЖНОСТЬ': 'DIFFICULTY',
+    'Уровень сложности': 'Difficulty',
+    'Лёгкая': 'Easy',
+    'Нормальная': 'Normal',
+    'Сложная': 'Hard',
+    'ВЫБЕРИТЕ СЛОЖНОСТЬ': 'CHOOSE DIFFICULTY',
+    'ЛЁГКАЯ': 'EASY',
+    'НОРМАЛЬНАЯ': 'NORMAL',
+    'СЛОЖНАЯ': 'HARD',
+    'Лёгкая: сохранение после уровня. Нормальная: обычные правила. Сложная: монстр и расход выносливости быстрее в 2 раза.':
+        'Easy: progress saves after each level. Normal: standard rules. Hard: the monster and stamina drain are twice as fast.',
+    'Выберите сложность при первом запуске; позже её можно изменить в настройках главного меню.':
+        'Choose a difficulty on your first launch; you can change it later in the main menu settings.',
+    'Прогресс сохраняется после завершения каждого уровня.': 'Progress is saved after completing each level.',
+    'Обычные правила игры.': 'Standard game rules.',
+    'Монстр двигается в 2 раза быстрее, а выносливость тратится в 2 раза быстрее.':
+        'The monster moves twice as fast, and stamina drains twice as quickly.',
+    'На всех сложностях: восстановление выносливости вдвое медленнее; после нуля спринт и тень доступны только при полном восстановлении.':
+        'On all difficulties: stamina regenerates twice as slowly; after hitting zero, sprinting and hiding are unavailable until fully restored.',
+    'ПОДСКАЗКИ ПО ЛОВУШКАМ И УПРАВЛЕНИЮ': 'TRAP AND CONTROL TIPS',
+    'Сложность можно изменить только в главном меню.': 'Difficulty can only be changed from the main menu.',
+    'На лёгкой сложности прогресс сохраняется после каждого уровня.': 'On Easy, progress is saved after each level.',
+    'ПРОДОЛЖИТЬ УРОВЕНЬ': 'CONTINUE LEVEL',
+    'ПРОДОЛЖИТЬ УРОВЕНЬ 6': 'CONTINUE LEVEL 6',
+    'НАЧАТЬ ЗАНОВО С УРОВНЯ 1': 'RESTART FROM LEVEL 1',
+    'НАЧАТЬ НОВУЮ ИГРУ': 'START A NEW GAME',
     '🔊 ЗВУК: ВКЛ': '🔊 SOUND: ON',
     '🔇 ЗВУК: ВЫКЛ': '🔇 SOUND: OFF',
     'ЯЗЫК: ENGLISH': 'LANGUAGE: ENGLISH',
@@ -57,6 +83,7 @@ const ENGLISH_TEXT = {
     'Активировать самую дальнюю готовую ловушку': 'Activate the farthest ready trap',
     'Переключить шипы у рычага': 'Toggle spikes at the lever',
     'Бросить камень или уголь': 'Throw stone or coal',
+    'Колесо мыши: смена предмета': 'Mouse wheel: switch item',
     'Ловушка срабатывает сразу при наступании. Чтобы захватить сработавшую ловушку монстра или перезарядить свою, стойте на разряженной ловушке и удерживайте клавишу активации 2 секунды.':
         'Traps trigger as soon as you step on them. To claim a triggered monster trap or recharge your own, stand on the trap and hold the activation key for 2 seconds.',
     'Автоматические шипы поднимаются через 1,5 секунды после наступания и убираются через 3 секунды. Каждый рычаг переключает только связанные с ним шипы. Один рычаг находится у места появления. Поднятые шипы блокируют игрока, но замедляют монстра.':

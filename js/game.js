@@ -70,6 +70,8 @@ class Game {
         this.tutorial = null;
         this.language = 'en';
         this.settingsReturnToPause = false;
+        this.difficulty = 'normal';
+        this.difficultyChosen = false;
 
         // Game Entities
         this.maze = null;
@@ -167,6 +169,11 @@ class Game {
             controlsModal: document.getElementById('controls-modal'),
             controlsCloseBtn: document.getElementById('controls-close-btn'),
             controlsStatus: document.getElementById('controls-status'),
+            difficultySelect: document.getElementById('difficulty-select'),
+            difficultyDescription: document.getElementById('difficulty-description'),
+            difficultyNotice: document.getElementById('difficulty-notice'),
+            difficultyModal: document.getElementById('difficulty-modal'),
+            difficultyChoices: document.querySelectorAll('[data-difficulty-option]'),
             languageEnBtn: document.getElementById('language-en-btn'),
             languageRuBtn: document.getElementById('language-ru-btn'),
             exitGameBtn: document.getElementById('exit-game-btn'),
@@ -259,6 +266,10 @@ class Game {
             this.highContrastWalls = saved.highContrastWalls === true;
             this.soundMuted = saved.soundMuted === true;
             this.language = saved.language === 'ru' ? 'ru' : 'en';
+            if (['easy', 'normal', 'hard'].includes(saved.difficulty)) {
+                this.difficulty = saved.difficulty;
+                this.difficultyChosen = saved.difficultyChosen === true;
+            }
 
             if (saved.bindings && typeof saved.bindings === 'object') {
                 const candidate = this.cloneBindings(this.defaultBindings);
@@ -310,6 +321,8 @@ class Game {
             checkpointLevel: this.progress.checkpointLevel,
             checkpointCoal: this.progress.checkpointCoal,
             finished: this.progress.finished,
+            difficulty: this.difficulty,
+            difficultyChosen: this.difficultyChosen,
             highContrastWalls: this.highContrastWalls,
             soundMuted: this.soundMuted,
             language: this.language,
@@ -335,6 +348,7 @@ class Game {
             button.textContent = this.t(`КОНТРАСТНЫЕ СТЕНЫ: ${this.highContrastWalls ? 'ВКЛ' : 'ВЫКЛ'}`);
         });
         this.refreshLanguageButton();
+        this.refreshDifficultySettings();
         this.refreshHUDBindings();
         this.refreshSoundButton();
     }
@@ -354,10 +368,78 @@ class Game {
         this.dom.languageRuBtn.setAttribute('aria-pressed', String(this.language === 'ru'));
     }
 
+    refreshDifficultySettings() {
+        this.dom.difficultySelect.value = this.difficulty;
+        const descriptions = {
+            easy: 'Прогресс сохраняется после завершения каждого уровня.',
+            normal: 'Обычные правила игры.',
+            hard: 'Монстр двигается в 2 раза быстрее, а выносливость тратится в 2 раза быстрее.'
+        };
+        this.dom.difficultyDescription.textContent = this.t(descriptions[this.difficulty]);
+        this.dom.difficultyChoices.forEach((button) => {
+            button.setAttribute('aria-pressed', String(button.dataset.difficultyOption === this.difficulty));
+        });
+        const canChangeDifficulty = this.state === 'START';
+        this.dom.difficultySelect.disabled = !canChangeDifficulty;
+        this.dom.difficultyNotice.classList.toggle('hidden', canChangeDifficulty);
+        this.dom.difficultyNotice.textContent = canChangeDifficulty
+            ? ''
+            : this.t('Сложность можно изменить только в главном меню.');
+    }
+
+    setDifficulty(difficulty) {
+        if (!['easy', 'normal', 'hard'].includes(difficulty)) return;
+        if (this.state !== 'START') {
+            this.refreshDifficultySettings();
+            return;
+        }
+
+        this.difficulty = difficulty;
+        this.refreshDifficultySettings();
+        this.saveGameData();
+        this.refreshStartButton();
+    }
+
+    chooseInitialDifficulty(difficulty) {
+        if (!['easy', 'normal', 'hard'].includes(difficulty)) return;
+        this.difficulty = difficulty;
+        this.difficultyChosen = true;
+        this.dom.difficultyModal.classList.add('hidden');
+        this.saveGameData();
+        this.refreshStartButton();
+        this.startFromMenu();
+    }
+
+    startFromMenu() {
+        if (this.progress.finished) {
+            this.startGame(1);
+        } else if (this.difficulty === 'easy') {
+            this.startGame(this.progress.checkpointLevel, true);
+        } else if (this.progress.checkpointLevel === 6) {
+            this.startGame(6, true);
+        } else {
+            this.startGame(1);
+        }
+    }
+
+    restartButtonLabel() {
+        if (this.difficulty === 'easy' && this.progress.checkpointLevel > 1) {
+            return `${this.t('ПРОДОЛЖИТЬ УРОВЕНЬ')} ${this.progress.checkpointLevel}`;
+        }
+        return this.t(this.currentLevel === 6
+            ? 'ПРОДОЛЖИТЬ УРОВЕНЬ 6'
+            : 'НАЧАТЬ ЗАНОВО С УРОВНЯ 1');
+    }
+
     refreshStartButton() {
         if (this.progress.finished) {
             this.dom.startBtn.textContent = this.t('НАЧАТЬ НОВУЮ ИГРУ');
             this.dom.saveStatus.textContent = this.t('Финальный уровень пройден. Прогресс сохранён в этом браузере.');
+        } else if (this.difficulty === 'easy') {
+            this.dom.startBtn.textContent = this.progress.checkpointLevel > 1
+                ? `${this.t('ПРОДОЛЖИТЬ УРОВЕНЬ')} ${this.progress.checkpointLevel}`
+                : this.t('НАЧАТЬ ИГРУ');
+            this.dom.saveStatus.textContent = this.t('На лёгкой сложности прогресс сохраняется после каждого уровня.');
         } else if (this.progress.checkpointLevel === 6) {
             this.dom.startBtn.textContent = this.t('ПРОДОЛЖИТЬ: УРОВЕНЬ 6');
             this.dom.saveStatus.textContent = this.t('Сохранён уровень 6. Уголь в печи не сохраняется.');
@@ -418,6 +500,7 @@ class Game {
         });
         this.refreshSoundButton();
         this.refreshHUDBindings();
+        this.refreshDifficultySettings();
     }
 
     beginBindingCapture(button) {
@@ -486,6 +569,7 @@ class Game {
         this.settingsReturnToPause = this.state === 'PAUSED';
         if (this.settingsReturnToPause) this.dom.pauseModal.classList.add('hidden');
         this.dom.controlsModal.classList.remove('hidden');
+        this.refreshDifficultySettings();
         this.dom.controlsOpenBtn.setAttribute('aria-expanded', 'true');
         this.dom.controlsCloseBtn.focus();
     }
@@ -533,9 +617,7 @@ class Game {
         const p = this.dom.gameoverModal.querySelector('p');
         if (h2) h2.textContent = this.t(title);
         if (p) p.textContent = this.t(description);
-        this.dom.restartBtn.textContent = this.t(this.currentLevel === 6
-            ? 'ПРОДОЛЖИТЬ УРОВЕНЬ 6'
-            : 'НАЧАТЬ ЗАНОВО С УРОВНЯ 1');
+        this.dom.restartBtn.textContent = this.restartButtonLabel();
         this.dom.gameoverModal.classList.remove('hidden');
     }
 
@@ -649,6 +731,17 @@ class Game {
             }
         });
 
+        window.addEventListener('wheel', (e) => {
+            if (this.state === 'PLAYING' && e.target === this.canvas) {
+                e.preventDefault();
+                this.cycleHeldItem(e.deltaY > 0 ? 1 : -1);
+            } else if (this.state === 'TUTORIAL' &&
+                e.target === this.dom.tutorialCanvas && this.tutorial) {
+                e.preventDefault();
+                this.cycleHeldItem(e.deltaY > 0 ? 1 : -1, this.tutorial.player);
+            }
+        }, { passive: false });
+
         window.addEventListener('contextmenu', (e) => {
             if (this.bindingCapture && this.bindingCapture.dataset.action === 'throwItem') {
                 e.preventDefault();
@@ -661,18 +754,26 @@ class Game {
             if (window.soundEngine.isMuted !== this.soundMuted) {
                 window.soundEngine.toggleMute();
             }
-            if (this.progress.finished) {
-                this.startGame(1);
-            } else if (this.progress.checkpointLevel === 6) {
-                this.startGame(6, true);
+            if (!this.difficultyChosen) {
+                this.refreshDifficultySettings();
+                this.dom.difficultyModal.classList.remove('hidden');
+                this.dom.difficultyChoices[0].focus();
             } else {
-                this.startGame(1);
+                this.startFromMenu();
             }
         });
 
         this.dom.controlsOpenBtn.addEventListener('click', () => this.openSettings());
         this.dom.languageEnBtn.addEventListener('click', () => this.setLanguage('en'));
         this.dom.languageRuBtn.addEventListener('click', () => this.setLanguage('ru'));
+        this.dom.difficultySelect.addEventListener('change', (event) => {
+            this.setDifficulty(event.currentTarget.value);
+        });
+        this.dom.difficultyChoices.forEach((button) => {
+            button.addEventListener('click', () => {
+                this.chooseInitialDifficulty(button.dataset.difficultyOption);
+            });
+        });
         this.dom.exitGameBtn.addEventListener('click', () => this.exitGame());
         this.dom.pauseContinueBtn.addEventListener('click', () => this.resumeGame());
         this.dom.pauseSettingsBtn.addEventListener('click', () => this.openSettings());
@@ -714,7 +815,9 @@ class Game {
         });
 
         this.dom.restartBtn.addEventListener('click', () => {
-            if (this.currentLevel === 6) {
+            if (this.difficulty === 'easy') {
+                this.startGame(this.progress.checkpointLevel, true);
+            } else if (this.currentLevel === 6) {
                 this.startGame(6, true);
             } else {
                 this.startGame(1);
@@ -727,6 +830,7 @@ class Game {
             this.dom.gameoverModal.classList.add('hidden');
             this.dom.controlsModal.classList.add('hidden');
             this.dom.startModal.classList.remove('hidden');
+            this.refreshDifficultySettings();
             this.refreshStartButton();
             this.dom.startBtn.focus();
         });
@@ -843,6 +947,7 @@ class Game {
         this.dom.endingCutscene.classList.add('hidden');
         this.dom.pauseModal.classList.add('hidden');
         this.dom.controlsModal.classList.add('hidden');
+        this.dom.difficultyModal.classList.add('hidden');
         this.currentLevel = level;
         this.trapActivationRequested = false;
         this.leverActivationRequested = false;
@@ -873,10 +978,12 @@ class Game {
         const pStartX = (this.maze.furnacePos.x + 1) * this.maze.tileSize;
         const pStartY = (this.maze.furnacePos.y + 3) * this.maze.tileSize;
         this.player = new Player(pStartX, pStartY);
+        this.player.staminaDrainMultiplier = this.difficulty === 'hard' ? 2 : 1;
 
         // Monster
         const monsterSpawn = this.maze.getMonsterSpawn();
         this.monster = new Monster(monsterSpawn.x, monsterSpawn.y);
+        this.monster.speedMultiplier = this.difficulty === 'hard' ? 2 : 1;
         this.monster.setLevel(this.currentLevel, monsterSpawn.x, monsterSpawn.y);
         const openingCenter = {
             x: (this.maze.furnacePos.x + 2.5) * this.maze.tileSize,
@@ -916,6 +1023,7 @@ class Game {
         if (this.wrapper) this.wrapper.classList.remove('screen-glitch');
 
         this.state = 'PLAYING';
+        this.refreshDifficultySettings();
         this.lastTime = performance.now();
 
         this.setWarning(this.t(`УРОВЕНЬ ${this.currentLevel}: СОБЕРИТЕ УГОЛЬ ДЛЯ ПЕЧИ!`), 3000);
@@ -934,14 +1042,24 @@ class Game {
         }
 
         if (this.player && (this.player.coalCount > 0 || this.player.stoneCount > 0 || this.player.bombCount > 0)) {
+            const availableItems = this.getAvailableThrowableItems(this.player);
+            if (!availableItems.includes(this.player.selectedItem)) {
+                this.player.selectedItem = availableItems[0] || null;
+            }
             const capacity = 1 + this.player.pocketUpgradeCount;
             const carried = this.player.coalCount + this.player.stoneCount + this.player.bombCount;
             const items = [];
-            if (this.player.stoneCount > 0) items.push(`${this.t('КАМЕНЬ')} ×${this.player.stoneCount}`);
-            if (this.player.bombCount > 0) items.push(`${this.t('БОМБА')} ×${this.player.bombCount}`);
-            if (this.player.coalCount > 0) items.push(`${this.t('УГОЛЬ')} ×${this.player.coalCount}`);
+            if (this.player.stoneCount > 0) {
+                items.push(`${this.player.selectedItem === 'stone' ? '▶ ' : ''}${this.t('КАМЕНЬ')} ×${this.player.stoneCount}`);
+            }
+            if (this.player.coalCount > 0) {
+                items.push(`${this.player.selectedItem === 'coal' ? '▶ ' : ''}${this.t('УГОЛЬ')} ×${this.player.coalCount}`);
+            }
+            if (this.player.bombCount > 0) {
+                items.push(`${this.player.selectedItem === 'bomb' ? '▶ ' : ''}${this.t('БОМБА')} ×${this.player.bombCount}`);
+            }
             const throwButton = this.t(this.keyName(this.bindings.throwItem[0]));
-            this.dom.inventoryText.textContent = `${items.join(' + ')} (${carried}/${capacity}) — ${throwButton}: ${this.t('БРОСИТЬ')}`;
+            this.dom.inventoryText.textContent = `${items.join(' + ')} (${carried}/${capacity}) — ${throwButton}: ${this.t('БРОСИТЬ')} — ${this.t('Колесо мыши: смена предмета')}`;
             this.dom.inventoryText.style.color = '#ff9900';
         } else if (this.player && this.player.pocketUpgradeCount > 0) {
             const capacity = 1 + this.player.pocketUpgradeCount;
@@ -961,6 +1079,24 @@ class Game {
                 this.dom.stealthText.textContent = this.t(`ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: НЕАКТИВНО`);
             }
         }
+    }
+
+    getAvailableThrowableItems(player) {
+        return ['stone', 'coal', 'bomb'].filter(type => player[`${type}Count`] > 0);
+    }
+
+    cycleHeldItem(direction, player = this.player) {
+        if (!player) return;
+        const availableItems = this.getAvailableThrowableItems(player);
+        if (availableItems.length < 2) return;
+
+        const currentIndex = availableItems.indexOf(player.selectedItem);
+        const startIndex = currentIndex < 0
+            ? (direction > 0 ? -1 : 0)
+            : currentIndex;
+        const nextIndex = (startIndex + direction + availableItems.length) % availableItems.length;
+        player.selectedItem = availableItems[nextIndex];
+        if (player === this.player) this.updateHUD();
     }
 
     openTutorial() {
@@ -1425,9 +1561,7 @@ class Game {
         const p = this.dom.gameoverModal.querySelector('p');
         if (h2) h2.textContent = title;
         if (p) p.textContent = description;
-        this.dom.restartBtn.textContent = this.currentLevel === 6
-            ? 'ПРОДОЛЖИТЬ УРОВЕНЬ 6'
-            : 'НАЧАТЬ ЗАНОВО С УРОВНЯ 1';
+        this.dom.restartBtn.textContent = this.restartButtonLabel();
         this.dom.gameoverModal.classList.remove('hidden');
     }
 
@@ -1471,6 +1605,14 @@ class Game {
             projectile.y <= furnaceBottom + margin;
     }
 
+    saveCoalCheckpoint() {
+        if (this.difficulty === 'easy') return;
+        this.progress.checkpointLevel = this.currentLevel;
+        this.progress.checkpointCoal = this.coalInFurnace;
+        this.saveGameData();
+        this.refreshStartButton();
+    }
+
     depositThrownCoal(projectile) {
         if (projectile.type !== 'coal') return false;
         const furnaceX = this.maze.furnacePos.x * this.maze.tileSize;
@@ -1488,10 +1630,7 @@ class Game {
         if (this.coalInFurnace >= this.coalNeeded) return true;
 
         this.coalInFurnace++;
-        this.progress.checkpointLevel = this.currentLevel;
-        this.progress.checkpointCoal = this.coalInFurnace;
-        this.saveGameData();
-        this.refreshStartButton();
+        this.saveCoalCheckpoint();
         window.soundEngine.playFurnaceStoke();
         this.particleSystem.emitLevelExplosion(
             furnaceX + this.maze.furnacePos.w * this.maze.tileSize / 2,
@@ -1514,21 +1653,20 @@ class Game {
         const setWarning = context ? context.setWarning : (text, duration) => this.setWarning(text, duration);
         if (!player) return;
 
-        let type = null;
-        if (player.stoneCount > 0) {
-            type = 'stone';
-            player.stoneCount--;
-        } else if (player.bombCount > 0) {
-            type = 'bomb';
-            player.bombCount--;
-        } else if (player.coalCount > 0) {
-            type = 'coal';
-            player.coalCount--;
+        const availableItems = this.getAvailableThrowableItems(player);
+        if (!availableItems.includes(player.selectedItem)) {
+            player.selectedItem = availableItems[0] || null;
         }
+        const type = player.selectedItem;
 
         if (!type) {
             setWarning("В КАРМАНАХ НЕТ ПРЕДМЕТОВ!", 900);
             return;
+        }
+
+        player[`${type}Count`]--;
+        if (player[`${type}Count`] === 0) {
+            player.selectedItem = this.getAvailableThrowableItems(player)[0] || null;
         }
 
         let dx = mouseWorldPos.x - player.x;
@@ -1884,6 +2022,9 @@ class Game {
                     if (item.type === 'stone') {
                         this.player.stoneCount++;
                         this.setWarning("КАМЕНЬ ПОДОБРАН С ЗЕМЛИ!", 1400);
+                    } else if (item.type === 'bomb') {
+                        this.player.bombCount++;
+                        this.setWarning("БОМБА ПОДОБРАНА С ЗЕМЛИ!", 1400);
                     } else {
                         this.player.coalCount++;
                         this.setWarning("УГОЛЬ ПОДОБРАН С ЗЕМЛИ!", 1400);
@@ -1951,10 +2092,7 @@ class Game {
             if (distToFurnace <= this.player.radius + 22) {
                 this.player.coalCount--;
                 this.coalInFurnace++;
-                this.progress.checkpointLevel = this.currentLevel;
-                this.progress.checkpointCoal = this.coalInFurnace;
-                this.saveGameData();
-                this.refreshStartButton();
+                this.saveCoalCheckpoint();
                 window.soundEngine.playFurnaceStoke();
                 this.particleSystem.emitLevelExplosion(furnaceCenterX, furnaceCenterY);
                 this.updateHUD();
@@ -2160,9 +2298,7 @@ class Game {
                 this.wrapper.classList.remove('screen-glitch');
             }
             this.state = 'GAMEOVER';
-            this.dom.restartBtn.textContent = this.t(this.currentLevel === 6
-                ? 'ПРОДОЛЖИТЬ УРОВЕНЬ 6'
-                : 'НАЧАТЬ ЗАНОВО С УРОВНЯ 1');
+            this.dom.restartBtn.textContent = this.restartButtonLabel();
             this.dom.gameoverModal.classList.remove('hidden');
         }, 1800);
     }
@@ -2510,9 +2646,91 @@ class Game {
         // 11. Dynamic 2D Lighting Mask
         this.renderLighting();
 
-        // 12. Monster Glowing Eyes Piercing the Darkness!
+        // 12. Aim ray, clipped at the first wall
+        this.renderAimRay();
+
+        // 13. Monster Glowing Eyes Piercing the Darkness!
         this.renderMonsterEyesGlow();
+        this.renderTeleportTarget();
         this.renderMiniMap();
+    }
+
+    getAimRayEnd() {
+        const dx = this.mouseWorldPos.x - this.player.x;
+        const dy = this.mouseWorldPos.y - this.player.y;
+        const length = Math.hypot(dx, dy);
+        const directionX = length > 0 ? dx / length : Math.cos(this.player.angle);
+        const directionY = length > 0 ? dy / length : Math.sin(this.player.angle);
+        const maxDistance = Math.hypot(
+            this.maze.cols * this.maze.tileSize,
+            this.maze.rows * this.maze.tileSize
+        );
+        const step = Math.max(2, this.maze.tileSize / 12);
+        let distance = 0;
+
+        for (let sample = step; sample <= maxDistance; sample += step) {
+            const x = this.player.x + directionX * sample;
+            const y = this.player.y + directionY * sample;
+            if (this.maze.isWall(
+                Math.floor(x / this.maze.tileSize),
+                Math.floor(y / this.maze.tileSize)
+            )) {
+                break;
+            }
+            distance = sample;
+        }
+
+        return {
+            x: this.player.x + directionX * distance,
+            y: this.player.y + directionY * distance
+        };
+    }
+
+    renderAimRay() {
+        const end = this.getAimRayEnd();
+        const startX = this.player.x - this.camera.x;
+        const startY = this.player.y - this.camera.y;
+        const endX = end.x - this.camera.x;
+        const endY = end.y - this.camera.y;
+        const gradient = this.ctx.createLinearGradient(startX, startY, endX, endY);
+        gradient.addColorStop(0, 'rgba(255, 220, 130, 0.18)');
+        gradient.addColorStop(1, 'rgba(255, 220, 130, 0.75)');
+
+        this.ctx.save();
+        this.ctx.strokeStyle = gradient;
+        this.ctx.lineWidth = 2;
+        this.ctx.shadowBlur = 8;
+        this.ctx.shadowColor = '#ffbd55';
+        this.ctx.beginPath();
+        this.ctx.moveTo(startX, startY);
+        this.ctx.lineTo(endX, endY);
+        this.ctx.stroke();
+        this.ctx.restore();
+    }
+
+    renderTeleportTarget() {
+        if (!this.monster.teleportTarget) return;
+        const x = this.monster.teleportTarget.x - this.camera.x;
+        const y = this.monster.teleportTarget.y - this.camera.y;
+        const pulse = 10 + Math.sin(performance.now() * 0.02) * 3;
+
+        this.ctx.save();
+        this.ctx.strokeStyle = '#ff3030';
+        this.ctx.fillStyle = 'rgba(255, 20, 20, 0.16)';
+        this.ctx.shadowBlur = 18;
+        this.ctx.shadowColor = '#ff1010';
+        this.ctx.lineWidth = 2;
+        this.ctx.beginPath();
+        this.ctx.arc(x, y, pulse, 0, Math.PI * 2);
+        this.ctx.fill();
+        this.ctx.stroke();
+        this.ctx.beginPath();
+        this.ctx.moveTo(x - pulse - 5, y);
+        this.ctx.lineTo(x + pulse + 5, y);
+        this.ctx.moveTo(x, y - pulse - 5);
+        this.ctx.lineTo(x, y + pulse + 5);
+        this.ctx.stroke();
+        this.ctx.restore();
     }
 
     renderTraps(ctx) {

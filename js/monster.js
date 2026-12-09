@@ -26,6 +26,7 @@ class Monster {
         this.chaseSpeed = 152;
         this.chargeSpeed = 275;
         this.currentSpeed = this.patrolSpeed;
+        this.speedMultiplier = 1;
 
         // Timers & AI cooldowns
         this.stateTimer = 0;
@@ -51,6 +52,8 @@ class Monster {
 
         // Teleport ability (Level 5+)
         this.teleportCooldown = 13.0;
+        this.teleportTarget = null;
+        this.teleportWindup = 0;
 
         // Thrown-item stun
         this.stunTimer = 0;
@@ -170,6 +173,29 @@ class Monster {
                 }
                 this.stunTarget = null;
                 this.stunMaze = null;
+            }
+            return;
+        }
+
+        if (this.teleportTarget) {
+            this.teleportWindup = Math.max(0, this.teleportWindup - dt);
+            particleSystem.emitTeleportTarget(this.teleportTarget.x, this.teleportTarget.y);
+            this.angle = Math.atan2(
+                this.teleportTarget.y - this.y,
+                this.teleportTarget.x - this.x
+            );
+            if (this.teleportWindup <= 0) {
+                this.x = this.teleportTarget.x;
+                this.y = this.teleportTarget.y;
+                this.teleportTarget = null;
+                this.path = [];
+                this.state = MONSTER_STATES.SEARCHING;
+                this.stateTimer = 1.4;
+                window.soundEngine.playTeleport();
+                if (this.level >= 6 && Math.random() < 0.65) {
+                    player.lanternFlickerTimer = 2.8;
+                    setWarning("🌑 МОНСТР ЗАДУЛ ТВОЙ ФАКЕЛ!", 2600);
+                }
             }
             return;
         }
@@ -356,6 +382,7 @@ class Monster {
             this.teleportCooldown -= dt;
             if (this.teleportCooldown <= 0 && !hasLOS && distToPlayer > 280) {
                 this.performTeleport(player, maze, setWarning);
+                if (this.teleportTarget) return;
             }
         }
 
@@ -421,6 +448,8 @@ class Monster {
     }
 
     stun(setWarning, duration = 2.0, target = null, maze = null) {
+        this.teleportTarget = null;
+        this.teleportWindup = 0;
         this.stunTimer = duration;
         this.state = MONSTER_STATES.SEARCHING;
         this.stateTimer = duration;
@@ -523,7 +552,8 @@ class Monster {
         const len = Math.hypot(dx, dy);
         if (len > 0) {
             this.angle = Math.atan2(dy, dx);
-            const step = this.currentSpeed * maze.getSpikeSpeedMultiplier(this.x, this.y, this.radius) * dt;
+            const step = this.currentSpeed * this.speedMultiplier *
+                maze.getSpikeSpeedMultiplier(this.x, this.y, this.radius) * dt;
             const stepX = (dx / len) * step;
             const stepY = (dy / len) * step;
 
@@ -606,20 +636,12 @@ class Monster {
         }
 
         if (candidates.length > 0) {
-            const spot = candidates[Math.floor(Math.random() * candidates.length)];
-            this.x = spot.x;
-            this.y = spot.y;
+            this.teleportTarget = candidates[Math.floor(Math.random() * candidates.length)];
+            this.teleportWindup = 0.85;
             this.path = [];
-            this.state = MONSTER_STATES.SEARCHING;
-            this.stateTimer = 1.4;
-
-            window.soundEngine.playTeleport();
+            this.state = MONSTER_STATES.TELEPORTING;
+            this.eyeColor = '#ff2020';
             setWarning("⚡ ТЬМА СОДРОГНУЛАСЬ... МОНСТР ТЕЛЕПОРТИРОВАЛСЯ!", 2400);
-
-            if (this.level >= 6 && Math.random() < 0.65) {
-                player.lanternFlickerTimer = 2.8;
-                setWarning("🌑 МОНСТР ЗАДУЛ ТВОЙ ФАКЕЛ!", 2600);
-            }
         }
     }
 
@@ -642,7 +664,8 @@ class Monster {
             }
         } else {
             this.angle = Math.atan2(dy, dx);
-            const step = this.currentSpeed * maze.getSpikeSpeedMultiplier(this.x, this.y, this.radius) * dt;
+            const step = this.currentSpeed * this.speedMultiplier *
+                maze.getSpikeSpeedMultiplier(this.x, this.y, this.radius) * dt;
             this.x += (dx / dist) * step;
             this.y += (dy / dist) * step;
         }

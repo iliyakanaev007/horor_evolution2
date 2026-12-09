@@ -191,6 +191,21 @@ class ParticleSystem {
         }
     }
 
+    emitTeleportTarget(x, y) {
+        for (let i = 0; i < 2; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 12 + Math.random() * 28;
+            const offset = 8 + Math.random() * 12;
+            const px = x + Math.cos(angle) * offset;
+            const py = y + Math.sin(angle) * offset;
+            const vx = Math.cos(angle) * speed;
+            const vy = Math.sin(angle) * speed;
+            const size = 2 + Math.random() * 2;
+            const color = Math.random() < 0.5 ? '#ff2020' : '#ff7777';
+            this.particles.push(new Particle(px, py, vx, vy, size, color, 0.55, 1, 'spark'));
+        }
+    }
+
     // Monster eldritch shadow aura and dripping blood
     emitMonsterAura(x, y, isChasing) {
         // Dark tendril smoke
