@@ -731,6 +731,17 @@ class Game {
             }
         });
 
+        window.addEventListener('wheel', (e) => {
+            if (this.state === 'PLAYING' && e.target === this.canvas) {
+                e.preventDefault();
+                this.cycleHeldItem(e.deltaY > 0 ? 1 : -1);
+            } else if (this.state === 'TUTORIAL' &&
+                e.target === this.dom.tutorialCanvas && this.tutorial) {
+                e.preventDefault();
+                this.cycleHeldItem(e.deltaY > 0 ? 1 : -1, this.tutorial.player);
+            }
+        }, { passive: false });
+
         window.addEventListener('contextmenu', (e) => {
             if (this.bindingCapture && this.bindingCapture.dataset.action === 'throwItem') {
                 e.preventDefault();
@@ -1031,14 +1042,24 @@ class Game {
         }
 
         if (this.player && (this.player.coalCount > 0 || this.player.stoneCount > 0 || this.player.bombCount > 0)) {
+            const availableItems = this.getAvailableThrowableItems(this.player);
+            if (!availableItems.includes(this.player.selectedItem)) {
+                this.player.selectedItem = availableItems[0] || null;
+            }
             const capacity = 1 + this.player.pocketUpgradeCount;
             const carried = this.player.coalCount + this.player.stoneCount + this.player.bombCount;
             const items = [];
-            if (this.player.stoneCount > 0) items.push(`${this.t('КАМЕНЬ')} ×${this.player.stoneCount}`);
-            if (this.player.bombCount > 0) items.push(`${this.t('БОМБА')} ×${this.player.bombCount}`);
-            if (this.player.coalCount > 0) items.push(`${this.t('УГОЛЬ')} ×${this.player.coalCount}`);
+            if (this.player.stoneCount > 0) {
+                items.push(`${this.player.selectedItem === 'stone' ? '▶ ' : ''}${this.t('КАМЕНЬ')} ×${this.player.stoneCount}`);
+            }
+            if (this.player.coalCount > 0) {
+                items.push(`${this.player.selectedItem === 'coal' ? '▶ ' : ''}${this.t('УГОЛЬ')} ×${this.player.coalCount}`);
+            }
+            if (this.player.bombCount > 0) {
+                items.push(`${this.player.selectedItem === 'bomb' ? '▶ ' : ''}${this.t('БОМБА')} ×${this.player.bombCount}`);
+            }
             const throwButton = this.t(this.keyName(this.bindings.throwItem[0]));
-            this.dom.inventoryText.textContent = `${items.join(' + ')} (${carried}/${capacity}) — ${throwButton}: ${this.t('БРОСИТЬ')}`;
+            this.dom.inventoryText.textContent = `${items.join(' + ')} (${carried}/${capacity}) — ${throwButton}: ${this.t('БРОСИТЬ')} — ${this.t('Колесо мыши: смена предмета')}`;
             this.dom.inventoryText.style.color = '#ff9900';
         } else if (this.player && this.player.pocketUpgradeCount > 0) {
             const capacity = 1 + this.player.pocketUpgradeCount;
@@ -1058,6 +1079,24 @@ class Game {
                 this.dom.stealthText.textContent = this.t(`ТЕНЬ [${this.keyName(this.bindings.hide[0])}]: НЕАКТИВНО`);
             }
         }
+    }
+
+    getAvailableThrowableItems(player) {
+        return ['stone', 'coal', 'bomb'].filter(type => player[`${type}Count`] > 0);
+    }
+
+    cycleHeldItem(direction, player = this.player) {
+        if (!player) return;
+        const availableItems = this.getAvailableThrowableItems(player);
+        if (availableItems.length < 2) return;
+
+        const currentIndex = availableItems.indexOf(player.selectedItem);
+        const startIndex = currentIndex < 0
+            ? (direction > 0 ? -1 : 0)
+            : currentIndex;
+        const nextIndex = (startIndex + direction + availableItems.length) % availableItems.length;
+        player.selectedItem = availableItems[nextIndex];
+        if (player === this.player) this.updateHUD();
     }
 
     openTutorial() {
@@ -1614,21 +1653,20 @@ class Game {
         const setWarning = context ? context.setWarning : (text, duration) => this.setWarning(text, duration);
         if (!player) return;
 
-        let type = null;
-        if (player.stoneCount > 0) {
-            type = 'stone';
-            player.stoneCount--;
-        } else if (player.bombCount > 0) {
-            type = 'bomb';
-            player.bombCount--;
-        } else if (player.coalCount > 0) {
-            type = 'coal';
-            player.coalCount--;
+        const availableItems = this.getAvailableThrowableItems(player);
+        if (!availableItems.includes(player.selectedItem)) {
+            player.selectedItem = availableItems[0] || null;
         }
+        const type = player.selectedItem;
 
         if (!type) {
             setWarning("В КАРМАНАХ НЕТ ПРЕДМЕТОВ!", 900);
             return;
+        }
+
+        player[`${type}Count`]--;
+        if (player[`${type}Count`] === 0) {
+            player.selectedItem = this.getAvailableThrowableItems(player)[0] || null;
         }
 
         let dx = mouseWorldPos.x - player.x;
@@ -1984,6 +2022,9 @@ class Game {
                     if (item.type === 'stone') {
                         this.player.stoneCount++;
                         this.setWarning("КАМЕНЬ ПОДОБРАН С ЗЕМЛИ!", 1400);
+                    } else if (item.type === 'bomb') {
+                        this.player.bombCount++;
+                        this.setWarning("БОМБА ПОДОБРАНА С ЗЕМЛИ!", 1400);
                     } else {
                         this.player.coalCount++;
                         this.setWarning("УГОЛЬ ПОДОБРАН С ЗЕМЛИ!", 1400);
@@ -2605,9 +2646,91 @@ class Game {
         // 11. Dynamic 2D Lighting Mask
         this.renderLighting();
 
-        // 12. Monster Glowing Eyes Piercing the Darkness!
+        // 12. Aim ray, clipped at the first wall
+        this.renderAimRay();
+
+        // 13. Monster Glowing Eyes Piercing the Darkness!
         this.renderMonsterEyesGlow();
+        this.renderTeleportTarget();
         this.renderMiniMap();
+    }
+
+    getAimRayEnd() {
+        const dx = this.mouseWorldPos.x - this.player.x;
+        const dy = this.mouseWorldPos.y - this.player.y;
+        const length = Math.hypot(dx, dy);
+        const directionX = length > 0 ? dx / length : Math.cos(this.player.angle);
+        const directionY = length > 0 ? dy / length : Math.sin(this.player.angle);
+        const maxDistance = Math.hypot(
+            this.maze.cols * this.maze.tileSize,
+            this.maze.rows * this.maze.tileSize
+        );
+        const step = Math.max(2, this.maze.tileSize / 12);
+        let distance = 0;
+
+        for (let sample = step; sample <= maxDistance; sample += step) {
+            const x = this.player.x + directionX * sample;
+            const y = this.player.y + directionY * sample;
+            if (this.maze.isWall(
+                Math.floor(x / this.maze.tileSize),
+                Math.floor(y / this.maze.tileSize)
+            )) {
+                break;
+            }
+            distance = sample;
+        }
+
+        return {
+            x: this.player.x + directionX * distance,
+            y: this.player.y + directionY * distance
+        };
+    }
+
+    renderAimRay() {
+        const end = this.getAimRayEnd();
+        const startX = this.player.x - this.camera.x;
+        const startY = this.player.y - this.camera.y;
+        const endX = end.x - this.camera.x;
+        const endY = end.y - this.camera.y;
+        const gradient = this.ctx.createLinearGradient(startX, startY, endX, endY);
+        gradient.addColorStop(0, 'rgba(255, 220, 130, 0.18)');
+        gradient.addColorStop(1, 'rgba(255, 220, 130, 0.75)');
+
+        this.ctx.save();
+        this.ctx.strokeStyle = gradient;
+        this.ctx.lineWidth = 2;
+        this.ctx.shadowBlur = 8;
+        this.ctx.shadowColor = '#ffbd55';
+        this.ctx.beginPath();
+        this.ctx.moveTo(startX, startY);
+        this.ctx.lineTo(endX, endY);
+        this.ctx.stroke();
+        this.ctx.restore();
+    }
+
+    renderTeleportTarget() {
+        if (!this.monster.teleportTarget) return;
+        const x = this.monster.teleportTarget.x - this.camera.x;
+        const y = this.monster.teleportTarget.y - this.camera.y;
+        const pulse = 10 + Math.sin(performance.now() * 0.02) * 3;
+
+        this.ctx.save();
+        this.ctx.strokeStyle = '#ff3030';
+        this.ctx.fillStyle = 'rgba(255, 20, 20, 0.16)';
+        this.ctx.shadowBlur = 18;
+        this.ctx.shadowColor = '#ff1010';
+        this.ctx.lineWidth = 2;
+        this.ctx.beginPath();
+        this.ctx.arc(x, y, pulse, 0, Math.PI * 2);
+        this.ctx.fill();
+        this.ctx.stroke();
+        this.ctx.beginPath();
+        this.ctx.moveTo(x - pulse - 5, y);
+        this.ctx.lineTo(x + pulse + 5, y);
+        this.ctx.moveTo(x, y - pulse - 5);
+        this.ctx.lineTo(x, y + pulse + 5);
+        this.ctx.stroke();
+        this.ctx.restore();
     }
 
     renderTraps(ctx) {
