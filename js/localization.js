@@ -211,6 +211,8 @@ const ENGLISH_TEXT = {
     'УРОВЕНЬ {level}: СОБЕРИТЕ УГОЛЬ ДЛЯ ПЕЧИ!': 'LEVEL {level}: COLLECT COAL FOR THE FURNACE!',
     'ТЕНЬ [{key}]: НЕАКТИВНО': 'SHADOW [{key}]: INACTIVE',
     'ТЕНЬ [{key}]: В ТЕНЯХ (−33%/С)': 'SHADOW [{key}]: HIDING (−33%/S)',
+    'УЛУЧШЕНИЕ ВЫНОСЛИВОСТИ! МАКСИМУМ И ВОССТАНОВЛЕНИЕ +100%.':
+        'STAMINA UPGRADE! MAXIMUM AND REGENERATION +100%.',
     'КАМЕНЬ ×{stone}': 'STONE ×{stone}',
     'БОМБА ×{bomb}': 'BOMB ×{bomb}',
     'УГОЛЬ ×{coal}': 'COAL ×{coal}',

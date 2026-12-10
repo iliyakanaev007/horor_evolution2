@@ -226,8 +226,18 @@ class Monster {
         }
 
         if (this.openingRoute) {
-            this.updateOpeningRoute(dt, maze);
-            return;
+            const openingRouteCanSeePlayer =
+                Math.hypot(player.x - this.x, player.y - this.y) <= this.sightDistance &&
+                maze.hasLineOfSight(this.x, this.y, player.x, player.y);
+
+            if (openingRouteCanSeePlayer) {
+                this.openingRoute = null;
+                this.targetPos = null;
+                this.path = [];
+            } else {
+                this.updateOpeningRoute(dt, maze);
+                return;
+            }
         }
 
         const hasPendingTrap = Boolean(this.trapTarget || this.trapQueue.length > 0);

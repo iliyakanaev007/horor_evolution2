@@ -26,6 +26,7 @@ class Player {
         // Stamina
         this.maxStamina = 100;
         this.stamina = 100;
+        this.staminaRecoveryMultiplier = 1;
         this.isSprinting = false;
         
         // Inventory
@@ -52,7 +53,9 @@ class Player {
     reset(x, y) {
         this.x = x;
         this.y = y;
+        this.maxStamina = 100;
         this.stamina = this.maxStamina;
+        this.staminaRecoveryMultiplier = 1;
         this.staminaExhausted = false;
         this.isSprinting = false;
         this.coalCount = 0;
@@ -146,7 +149,10 @@ class Player {
                 this.isSprinting = false;
                 this.speed = this.baseSpeed;
                 // Regenerate stamina
-                this.stamina = Math.min(this.maxStamina, this.stamina + 11 * dt);
+                this.stamina = Math.min(
+                    this.maxStamina,
+                    this.stamina + 11 * this.staminaRecoveryMultiplier * dt
+                );
                 if (this.staminaExhausted && this.stamina >= this.maxStamina) {
                     this.staminaExhausted = false;
                 }

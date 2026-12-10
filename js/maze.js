@@ -7,11 +7,12 @@ class Maze {
         this.tileSize = tileSize;
         this.grid = []; // 0: floor, 1: wall
         this.furnacePos = { x: 0, y: 0, w: 2, h: 2 }; // grid coords
-        this.rooms = []; // [{ id, rx, ry, w: 3, h: 3, cx, cy, type: 'coal'|'teleport'|'upgrade'|'map'|'compass' }]
+        this.rooms = []; // [{ id, rx, ry, w: 3, h: 3, cx, cy, type: 'coal'|'teleport'|'upgrade'|'stamina'|'map'|'compass' }]
         this.coalNodes = []; // {x, y, active: true, roomId} in grid coords
         this.stoneNodes = []; // {x, y, active: true, roomId} in grid coords
         this.bombNodes = []; // {x, y, active: true, roomId} in grid coords
         this.upgradeNodes = []; // {x, y, active: true, roomId} in grid coords
+        this.staminaUpgradeNodes = []; // {x, y, active: true, roomId} in grid coords
         this.mapNodes = []; // {x, y, active: true, kind: 'map'|'compass', roomId}
         this.teleports = []; // [{ id, roomId, x, y, worldX, worldY, targetIndex, color, glow, name, pairId }]
         this.traps = []; // {x, y, worldX, worldY, armed, owner, claimProgress, capturedByPlayer}
@@ -122,6 +123,7 @@ class Maze {
             this.stoneNodes.some(node => node.x === x && node.y === y) ||
             this.bombNodes.some(node => node.x === x && node.y === y) ||
             this.upgradeNodes.some(node => node.x === x && node.y === y) ||
+            this.staminaUpgradeNodes.some(node => node.x === x && node.y === y) ||
             this.mapNodes.some(node => node.x === x && node.y === y) ||
             this.teleports.some(node => node.x === x && node.y === y) ||
             this.traps.some(trap => trap.x === x && trap.y === y) ||
@@ -281,13 +283,16 @@ class Maze {
         this.stoneNodes = [];
         this.bombNodes = [];
         this.upgradeNodes = [];
+        this.staminaUpgradeNodes = [];
         this.mapNodes = [];
         this.teleports = [];
 
         const stoneCount = Math.max(1, Math.floor(coalCount / 5));
         const bombCount = 1;
         const mapCount = 1;
-        const totalRoomsNeeded = coalCount + stoneCount + bombCount + upgradeCount + mapCount + portalCount;
+        const staminaUpgradeCount = 1;
+        const totalRoomsNeeded = coalCount + stoneCount + bombCount + upgradeCount +
+            staminaUpgradeCount + mapCount + portalCount;
 
         const furnaceCenter = {
             x: this.furnacePos.x + this.furnacePos.w / 2,
@@ -414,6 +419,19 @@ class Maze {
             });
         }
 
+        const staminaUpgradeRoom = contentRooms[
+            coalCount + stoneCount + bombCount + upgradeCount
+        ];
+        if (staminaUpgradeRoom) {
+            staminaUpgradeRoom.type = 'stamina';
+            this.staminaUpgradeNodes.push({
+                x: staminaUpgradeRoom.cx,
+                y: staminaUpgradeRoom.cy,
+                active: true,
+                roomId: staminaUpgradeRoom.id
+            });
+        }
+
         if (mapRoom) {
             mapRoom.type = mapKind;
             this.mapNodes.push({
@@ -426,7 +444,9 @@ class Maze {
         }
 
         // Remaining rooms get TELEPORTS (paired up)
-        const teleportRooms = contentRooms.slice(coalCount + stoneCount + bombCount + upgradeCount);
+        const teleportRooms = contentRooms.slice(
+            coalCount + stoneCount + bombCount + upgradeCount + staminaUpgradeCount
+        );
         const pairsCount = Math.floor(teleportRooms.length / 2);
 
         const portalStyles = [
@@ -519,6 +539,7 @@ class Maze {
                     if (this.stoneNodes.some(s => s.x === x && s.y === y)) continue;
                     if (this.bombNodes.some(b => b.x === x && b.y === y)) continue;
                     if (this.upgradeNodes.some(u => u.x === x && u.y === y)) continue;
+                    if (this.staminaUpgradeNodes.some(u => u.x === x && u.y === y)) continue;
                     if (this.mapNodes.some(m => m.x === x && m.y === y)) continue;
                     if (this.teleports.some(t => t.x === x && t.y === y)) continue;
                     if (this.spikeTraps.some(trap => trap.x === x && trap.y === y)) continue;

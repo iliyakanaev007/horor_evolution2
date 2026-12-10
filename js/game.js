@@ -6,6 +6,7 @@ const ROOM_COLORS = {
     stone: '#506b7a',
     bomb: '#9a4933',
     upgrade: '#84702d',
+    stamina: '#247b87',
     teleport: '#653c86',
     map: '#28683c',
     compass: '#3c874c'
@@ -15,6 +16,7 @@ const ROOM_FLOOR_COLORS = {
     stone: '#394d59',
     bomb: '#6e3524',
     upgrade: '#5e501f',
+    stamina: '#194a53',
     teleport: '#492b60',
     map: '#1d4829',
     compass: '#2a5b35'
@@ -24,6 +26,7 @@ const ROOM_DETAIL_COLORS = {
     stone: '#9ab5c2',
     bomb: '#d77b5d',
     upgrade: '#c4ab55',
+    stamina: '#62dbe8',
     teleport: '#a66fca',
     map: '#6eb57b',
     compass: '#82c98a'
@@ -2111,6 +2114,26 @@ class Game {
             }
         }
 
+        for (const upgrade of this.maze.staminaUpgradeNodes) {
+            if (!upgrade.active) continue;
+
+            const upgradeX = (upgrade.x + 0.5) * this.maze.tileSize;
+            const upgradeY = (upgrade.y + 0.5) * this.maze.tileSize;
+            if (Math.hypot(this.player.x - upgradeX, this.player.y - upgradeY) >= 32) continue;
+
+            upgrade.active = false;
+            this.player.maxStamina *= 2;
+            this.player.stamina *= 2;
+            this.player.staminaRecoveryMultiplier *= 2;
+            window.soundEngine.playCoalPickup();
+            this.setWarning(
+                this.t('УЛУЧШЕНИЕ ВЫНОСЛИВОСТИ! МАКСИМУМ И ВОССТАНОВЛЕНИЕ +100%.'),
+                2800
+            );
+            this.updateHUD();
+            break;
+        }
+
         for (const mapNode of this.maze.mapNodes) {
             if (!mapNode.active) continue;
 
@@ -2201,21 +2224,24 @@ class Game {
         const distToMonster = Math.hypot(this.player.x - this.monster.x, this.player.y - this.monster.y);
         const maxDangerDist = 500;
         const danger = Math.max(0, 1 - distToMonster / maxDangerDist);
+        const monsterOnOpeningRoute = Boolean(this.monster.openingRoute);
 
         // Heartbeat
-        window.soundEngine.updateHeartbeat(danger);
+        window.soundEngine.updateHeartbeat(monsterOnOpeningRoute ? 0 : danger);
 
         // Dynamic Music Chase Intensity
         let chaseIntensity = 0;
-        if (this.monster.state === MONSTER_STATES.CHARGING) {
-            chaseIntensity = 1.0;
-            this.shakeAmount = Math.max(this.shakeAmount, 6);
-        } else if (this.monster.state === MONSTER_STATES.CHASE) {
-            chaseIntensity = 0.85;
-        } else if (this.monster.state === MONSTER_STATES.TRACKING) {
-            chaseIntensity = 0.55;
-        } else if (danger > 0.2) {
-            chaseIntensity = danger * 0.7;
+        if (!monsterOnOpeningRoute) {
+            if (this.monster.state === MONSTER_STATES.CHARGING) {
+                chaseIntensity = 1.0;
+                this.shakeAmount = Math.max(this.shakeAmount, 6);
+            } else if (this.monster.state === MONSTER_STATES.CHASE) {
+                chaseIntensity = 0.85;
+            } else if (this.monster.state === MONSTER_STATES.TRACKING) {
+                chaseIntensity = 0.55;
+            } else if (danger > 0.2) {
+                chaseIntensity = danger * 0.7;
+            }
         }
         window.soundEngine.setChaseIntensity(chaseIntensity);
 
@@ -2699,6 +2725,7 @@ class Game {
 
         // 6. Extra Pockets Upgrade
         this.renderPocketUpgrades(this.ctx);
+        this.renderStaminaUpgrades(this.ctx);
         this.renderMapNodes(this.ctx);
 
         // 7. Furnace
@@ -3504,6 +3531,39 @@ class Game {
         }
     }
 
+    renderStaminaUpgrades(ctx) {
+        const ts = this.maze.tileSize;
+        const now = performance.now() * 0.004;
+
+        for (const upgrade of this.maze.staminaUpgradeNodes) {
+            if (!upgrade.active) continue;
+
+            const x = (upgrade.x + 0.5) * ts;
+            const y = (upgrade.y + 0.5) * ts + Math.sin(now) * 3;
+            const pulse = 0.75 + Math.sin(now * 1.5) * 0.25;
+
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.shadowBlur = 18;
+            ctx.shadowColor = '#62dbe8';
+            ctx.fillStyle = `rgba(36, 123, 135, ${pulse})`;
+            ctx.beginPath();
+            ctx.arc(0, 0, 14, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#b9faff';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-7, 0);
+            ctx.lineTo(-2, 0);
+            ctx.lineTo(1, -7);
+            ctx.lineTo(5, 5);
+            ctx.lineTo(8, 0);
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
     renderMapNodes(ctx) {
         const ts = this.maze.tileSize;
         const now = performance.now() * 0.004;
@@ -3829,6 +3889,21 @@ class Game {
             lctx.fillStyle = upgradeGlow;
             lctx.beginPath();
             lctx.arc(ux, uy, radius, 0, Math.PI * 2);
+            lctx.fill();
+        }
+
+        for (const upgrade of this.maze.staminaUpgradeNodes) {
+            if (!upgrade.active) continue;
+            const x = (upgrade.x + 0.5) * this.maze.tileSize - this.camera.x;
+            const y = (upgrade.y + 0.5) * this.maze.tileSize - this.camera.y;
+            if (x < -60 || x > w + 60 || y < -60 || y > h + 60) continue;
+            const radius = 46 + Math.sin(performance.now() * 0.006) * 5;
+            const glow = lctx.createRadialGradient(x, y, 4, x, y, radius);
+            glow.addColorStop(0, 'rgba(0, 0, 0, 0.8)');
+            glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            lctx.fillStyle = glow;
+            lctx.beginPath();
+            lctx.arc(x, y, radius, 0, Math.PI * 2);
             lctx.fill();
         }
 
