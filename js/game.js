@@ -62,6 +62,8 @@ class Game {
         this.trapActivationRequested = false;
         this.leverActivationRequested = false;
         this.throwRequested = false;
+        this.throwAimActive = false;
+        this.throwAimMode = null;
         this.projectiles = [];
         this.droppedItems = [];
         this.trapClaimDuration = 2;
@@ -538,14 +540,24 @@ class Game {
         return this.bindings[action].some(code => this.keys[code]);
     }
 
-    getPlayerInput() {
+    isAimingWithItem(player, aimMode) {
+        return Boolean(
+            this.throwAimActive &&
+            this.throwAimMode === aimMode &&
+            player &&
+            this.getAvailableThrowableItems(player).includes(player.selectedItem)
+        );
+    }
+
+    getPlayerInput(player = this.player, aimMode = 'game') {
         return {
             moveUp: this.isActionDown('moveUp'),
             moveDown: this.isActionDown('moveDown'),
             moveLeft: this.isActionDown('moveLeft'),
             moveRight: this.isActionDown('moveRight'),
             sprint: this.isActionDown('sprint'),
-            hide: this.isActionDown('hide')
+            hide: this.isActionDown('hide'),
+            aiming: this.isAimingWithItem(player, aimMode)
         };
     }
 
@@ -705,6 +717,8 @@ class Game {
 
         window.addEventListener('blur', () => {
             this.keys = {};
+            this.throwAimActive = false;
+            this.throwAimMode = null;
         });
 
         window.addEventListener('mousemove', (e) => {
@@ -726,19 +740,49 @@ class Game {
             if (this.state === 'PLAYING' || this.state === 'TUTORIAL') {
                 const mouseCode = e.button === 0 ? 'MouseLeft' : e.button === 1 ? 'MouseMiddle' : e.button === 2 ? 'MouseRight' : null;
                 if (mouseCode && this.bindings.throwItem.includes(mouseCode)) {
-                    this.throwRequested = true;
+                    if (mouseCode === 'MouseLeft') {
+                        const aimMode = this.state === 'TUTORIAL' ? 'tutorial' : 'game';
+                        const aimPlayer = aimMode === 'tutorial' ? this.tutorial && this.tutorial.player : this.player;
+                        const availableItems = this.getAvailableThrowableItems(aimPlayer);
+                        if (availableItems.length > 0) {
+                            if (!availableItems.includes(aimPlayer.selectedItem)) {
+                                aimPlayer.selectedItem = availableItems[0];
+                            }
+                            this.throwAimActive = true;
+                            this.throwAimMode = aimMode;
+                        }
+                    } else {
+                        this.throwRequested = true;
+                    }
                 }
             }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (e.button !== 0 || !this.throwAimActive) return;
+            const shouldThrow = (this.throwAimMode === 'game' && this.state === 'PLAYING') ||
+                (this.throwAimMode === 'tutorial' && this.state === 'TUTORIAL');
+            this.throwAimActive = false;
+            this.throwAimMode = null;
+            if (shouldThrow) this.throwRequested = true;
         });
 
         window.addEventListener('wheel', (e) => {
             if (this.state === 'PLAYING' && e.target === this.canvas) {
                 e.preventDefault();
-                this.cycleHeldItem(e.deltaY > 0 ? 1 : -1);
+                const changed = this.cycleHeldItem(e.deltaY > 0 ? 1 : -1);
+                if (changed && this.throwAimActive) {
+                    this.throwAimActive = false;
+                    this.throwAimMode = null;
+                }
             } else if (this.state === 'TUTORIAL' &&
                 e.target === this.dom.tutorialCanvas && this.tutorial) {
                 e.preventDefault();
-                this.cycleHeldItem(e.deltaY > 0 ? 1 : -1, this.tutorial.player);
+                const changed = this.cycleHeldItem(e.deltaY > 0 ? 1 : -1, this.tutorial.player);
+                if (changed && this.throwAimActive) {
+                    this.throwAimActive = false;
+                    this.throwAimMode = null;
+                }
             }
         }, { passive: false });
 
@@ -952,6 +996,8 @@ class Game {
         this.trapActivationRequested = false;
         this.leverActivationRequested = false;
         this.throwRequested = false;
+        this.throwAimActive = false;
+        this.throwAimMode = null;
         this.projectiles = [];
         this.droppedItems = [];
         const config = this.levelData[this.currentLevel];
@@ -1082,13 +1128,14 @@ class Game {
     }
 
     getAvailableThrowableItems(player) {
+        if (!player) return [];
         return ['stone', 'coal', 'bomb'].filter(type => player[`${type}Count`] > 0);
     }
 
     cycleHeldItem(direction, player = this.player) {
         if (!player) return;
         const availableItems = this.getAvailableThrowableItems(player);
-        if (availableItems.length < 2) return;
+        if (availableItems.length < 2) return false;
 
         const currentIndex = availableItems.indexOf(player.selectedItem);
         const startIndex = currentIndex < 0
@@ -1097,6 +1144,7 @@ class Game {
         const nextIndex = (startIndex + direction + availableItems.length) % availableItems.length;
         player.selectedItem = availableItems[nextIndex];
         if (player === this.player) this.updateHUD();
+        return true;
     }
 
     openTutorial() {
@@ -1229,9 +1277,9 @@ class Game {
             { title: 'Движение и факел', text: 'Пользуйтесь клавишами перемещения. Мышь направляет луч факела и прицел броска.', task: 'Задача: походите по карте и посмотрите на предметы вокруг.' },
             { title: 'Спринт и тени', text: 'Shift ускоряет движение, но монстр слышит бег начиная с 4 уровня. Ctrl, C или назначенная клавиша прячут вас в тенях.', task: 'Задача: попробуйте спрятаться в тени и восстановить выносливость.' },
             { title: 'Уголь и печь', text: 'Подойдите к оранжевому углю. Подойдите к печи в правом нижнем углу, чтобы положить уголь внутрь.', task: 'Задача: подберите уголь и принесите его к печи.' },
-            { title: 'Камень и рюкзак', text: 'Камень подбирается в слоте рюкзака. Левой или назначенной кнопкой броска он летит по прицелу. На земле камень можно поднять обратно.', task: 'Задача: подберите серый камень и бросьте его в стену.' },
+            { title: 'Камень и рюкзак', text: 'Камень подбирается в слоте рюкзака. Зажмите левую кнопку мыши, чтобы прицелиться, затем отпустите её для броска. На земле камень можно поднять обратно.', task: 'Задача: подберите серый камень и бросьте его в стену.' },
             { title: 'Точность броска', text: 'Столкновение камня или угля со стеной оставляет предмет на земле. Начиная с 4 уровня монстр бежит проверить место приземления.', task: 'Задача: бросьте предмет и посмотрите, куда идёт монстр.' },
-            { title: 'Оглушение монстра', text: 'Попадание камнем или углём оглушает монстра на 2 секунды. Бомба оглушает на 5 секунд; начиная со 2 уровня монстр проверяет место взрыва.', task: 'Задача: попадите в монстра камнем, затем проверьте действие бомбы.' },
+            { title: 'Оглушение монстра', text: 'Попадание камнем или углём оглушает монстра на 2 секунды. Бомба оглушает монстра на 7,5 секунды, только если он находится в зоне взрыва 3×3 клетки.', task: 'Задача: попадите в монстра камнем, затем проверьте действие бомбы.' },
             { title: 'Бомба и печь', text: 'Бомба взрывается о стену или по истечении полёта. Взрыв разрушает стены и может убить игрока в квадрате 3×3 клетки.', task: 'Задача: запомните опасную область и не бросайте бомбу в печь.' },
             { title: 'Ловушки и рычаги', text: 'Шипы могут быть автоматическими или связанными с рычагом. Рычаг переключает шипы. На 4 уровне монстр слышит рычаги и подъём шипов.', task: `Задача: подойдите к рычагу и нажмите назначенную клавишу ${this.keyName(this.bindings.activateLever[0])}.` },
             { title: 'Порталы и улучшения', text: 'Пара порталов перемещает игрока в связанную точку. Улучшения рюкзака увеличивают число общих слотов предметов до конца уровня.', task: 'Задача: подойдите к зелёному улучшению и к фиолетовому порталу.' },
@@ -1265,6 +1313,8 @@ class Game {
         this.tutorial.mapNode.active = v.map;
         this.tutorial.failureMessage = null;
         this.throwRequested = false;
+        this.throwAimActive = false;
+        this.throwAimMode = null;
         this.tutorial.dropped = [];
         this.tutorial.projectiles = [];
         this.tutorial.inventory = { stone: 0, coal: 0, bomb: 0 };
@@ -1303,10 +1353,10 @@ class Game {
     updateTutorial(dt) {
         const t = this.tutorial;
         if (!t || t.failureMessage) return;
-        const input = this.getPlayerInput();
         t.player.coalCount = t.inventory.coal;
         t.player.stoneCount = t.inventory.stone;
         t.player.bombCount = t.inventory.bomb;
+        const input = this.getPlayerInput(t.player, 'tutorial');
         t.player.update(
             dt,
             input,
@@ -1497,16 +1547,21 @@ class Game {
         if (!t) return;
         t.maze.destroyWallsInRadius(p.x, p.y);
         t.particles.emitLevelExplosion(p.x, p.y);
-        t.monster.stun(
-            (text, duration) => this.setWarning(text, duration),
-            5,
-            { x: p.x, y: p.y },
-            t.maze
-        );
+        const monsterInBlastArea = t.maze.isWithinBlastArea(t.monster.x, t.monster.y, p.x, p.y);
+        if (monsterInBlastArea) {
+            t.monster.stun(
+                (text, duration) => this.setWarning(text, duration),
+                7.5,
+                { x: p.x, y: p.y },
+                t.maze
+            );
+        }
         if (t.maze.isWithinBlastArea(t.player.x, t.player.y, p.x, p.y)) {
             t.failureMessage = 'вы развеелись в пепел';
         }
-        this.setWarning('БОМБА ВЗОРВАЛАСЬ. МОНСТР ОГЛУШЁН НА 5 СЕКУНД.', 2200);
+        this.setWarning(monsterInBlastArea
+            ? 'БОМБА ВЗОРВАЛАСЬ. МОНСТР ОГЛУШЁН НА 7,5 СЕКУНД.'
+            : 'БОМБА ВЗОРВАЛАСЬ. МОНСТР ВНЕ РАДИУСА ПОРАЖЕНИЯ.', 2200);
     }
 
     // --- MAIN UPDATE LOOP ---
@@ -1519,30 +1574,23 @@ class Game {
             : "БОМБА ВЗОРВАЛАСЬ!", 2200);
 
         if (this.monster) {
-            const monsterDist = Math.hypot(projectile.x - this.monster.x, projectile.y - this.monster.y);
-            if (monsterDist < 150) {
+            const monsterInBlastArea = this.maze.isWithinBlastArea(
+                this.monster.x,
+                this.monster.y,
+                projectile.x,
+                projectile.y
+            );
+            if (monsterInBlastArea) {
                 this.monster.stun(
                     (text, duration) => this.setWarning(text, duration),
-                    5,
+                    7.5,
                     this.monster.level >= 2 ? { x: projectile.x, y: projectile.y } : null,
                     this.monster.level >= 2 ? this.maze : null
                 );
-                if (this.monster.level >= 2) {
-                    this.setWarning("МОЩНЫЙ ВЗРЫВ ОГЛУШИЛ МОНСТРА НА 5 СЕКУНД — ОН ПРОВЕРИТ ТОЧКУ ВЗРЫВА!", 2800);
-                } else {
-                    this.setWarning("МОЩНЫЙ ВЗРЫВ ОГЛУШИЛ СПЯЩЕГО МОНСТРА НА 5 СЕКУНД!", 2800);
-                }
+                this.setWarning('БОМБА ВЗОРВАЛАСЬ. МОНСТР ОГЛУШЁН НА 7,5 СЕКУНД.', 2800);
             } else {
-                this.monster.stun(
-                    null,
-                    5,
-                    this.monster.level >= 2 ? { x: projectile.x, y: projectile.y } : null,
-                    this.monster.level >= 2 ? this.maze : null
-                );
-                if (this.monster.level >= 2) {
-                    this.setWarning("МОНСТР УСЛЫШАЛ ВЗРЫВ И БЕЖИТ ПРОВЕРИТЬ ТОЧКУ!", 2200);
-                } else {
-                    this.setWarning("СПЯЩИЙ МОНСТР НЕ РЕАГИРУЕТ НА ВЗРЫВ!", 2200);
+                if (this.monster.level >= 4) {
+                    this.monster.reportNoise(projectile.x, projectile.y, 'взрыв');
                 }
             }
         }
@@ -1849,7 +1897,13 @@ class Game {
         this.mouseWorldPos.y = this.mousePos.y + this.camera.y;
 
         // Entities update
-        this.player.update(dt, this.getPlayerInput(), this.mouseWorldPos, this.maze, this.particleSystem);
+        this.player.update(
+            dt,
+            this.getPlayerInput(this.player, 'game'),
+            this.mouseWorldPos,
+            this.maze,
+            this.particleSystem
+        );
         this.monster.update(dt, this.player, this.maze, this.particleSystem, (t, d) => this.setWarning(t, d));
         this.particleSystem.update(dt);
         this.updateThrownItems(dt);
@@ -2549,6 +2603,24 @@ class Game {
 
         t.particles.draw(ctx);
         t.player.draw(ctx);
+        if (this.isAimingWithItem(t.player, 'tutorial')) {
+            this.renderAimRay(
+                ctx,
+                t.player,
+                { x: 0, y: 0 },
+                { x: t.mouseX, y: t.mouseY },
+                t.maze
+            );
+            if (t.player.selectedItem === 'bomb') {
+                this.renderBombBlastPreview(
+                    ctx,
+                    t.player,
+                    { x: 0, y: 0 },
+                    { x: t.mouseX, y: t.mouseY },
+                    t.maze
+                );
+            }
+        }
 
         if (t.visible.monster) {
             t.monster.draw(ctx);
@@ -2647,7 +2719,12 @@ class Game {
         this.renderLighting();
 
         // 12. Aim ray, clipped at the first wall
-        this.renderAimRay();
+        if (this.isAimingWithItem(this.player, 'game')) {
+            this.renderAimRay();
+            if (this.player.selectedItem === 'bomb') {
+                this.renderBombBlastPreview();
+            }
+        }
 
         // 13. Monster Glowing Eyes Piercing the Darkness!
         this.renderMonsterEyesGlow();
@@ -2655,25 +2732,30 @@ class Game {
         this.renderMiniMap();
     }
 
-    getAimRayEnd() {
-        const dx = this.mouseWorldPos.x - this.player.x;
-        const dy = this.mouseWorldPos.y - this.player.y;
+    getAimRayEnd(
+        player = this.player,
+        mouseWorldPos = this.mouseWorldPos,
+        maze = this.maze,
+        maxRayDistance = Infinity
+    ) {
+        const dx = mouseWorldPos.x - player.x;
+        const dy = mouseWorldPos.y - player.y;
         const length = Math.hypot(dx, dy);
-        const directionX = length > 0 ? dx / length : Math.cos(this.player.angle);
-        const directionY = length > 0 ? dy / length : Math.sin(this.player.angle);
-        const maxDistance = Math.hypot(
-            this.maze.cols * this.maze.tileSize,
-            this.maze.rows * this.maze.tileSize
-        );
-        const step = Math.max(2, this.maze.tileSize / 12);
+        const directionX = length > 0 ? dx / length : Math.cos(player.angle);
+        const directionY = length > 0 ? dy / length : Math.sin(player.angle);
+        const maxDistance = Math.min(maxRayDistance, Math.hypot(
+            maze.cols * maze.tileSize,
+            maze.rows * maze.tileSize
+        ));
+        const step = Math.max(2, maze.tileSize / 12);
         let distance = 0;
 
         for (let sample = step; sample <= maxDistance; sample += step) {
-            const x = this.player.x + directionX * sample;
-            const y = this.player.y + directionY * sample;
-            if (this.maze.isWall(
-                Math.floor(x / this.maze.tileSize),
-                Math.floor(y / this.maze.tileSize)
+            const x = player.x + directionX * sample;
+            const y = player.y + directionY * sample;
+            if (maze.isWall(
+                Math.floor(x / maze.tileSize),
+                Math.floor(y / maze.tileSize)
             )) {
                 break;
             }
@@ -2681,31 +2763,62 @@ class Game {
         }
 
         return {
-            x: this.player.x + directionX * distance,
-            y: this.player.y + directionY * distance
+            x: player.x + directionX * distance,
+            y: player.y + directionY * distance
         };
     }
 
-    renderAimRay() {
-        const end = this.getAimRayEnd();
-        const startX = this.player.x - this.camera.x;
-        const startY = this.player.y - this.camera.y;
-        const endX = end.x - this.camera.x;
-        const endY = end.y - this.camera.y;
-        const gradient = this.ctx.createLinearGradient(startX, startY, endX, endY);
+    renderAimRay(
+        ctx = this.ctx,
+        player = this.player,
+        camera = this.camera,
+        mouseWorldPos = this.mouseWorldPos,
+        maze = this.maze
+    ) {
+        const end = this.getAimRayEnd(player, mouseWorldPos, maze);
+        const startX = player.x - camera.x;
+        const startY = player.y - camera.y;
+        const endX = end.x - camera.x;
+        const endY = end.y - camera.y;
+        const gradient = ctx.createLinearGradient(startX, startY, endX, endY);
         gradient.addColorStop(0, 'rgba(255, 220, 130, 0.18)');
         gradient.addColorStop(1, 'rgba(255, 220, 130, 0.75)');
 
-        this.ctx.save();
-        this.ctx.strokeStyle = gradient;
-        this.ctx.lineWidth = 2;
-        this.ctx.shadowBlur = 8;
-        this.ctx.shadowColor = '#ffbd55';
-        this.ctx.beginPath();
-        this.ctx.moveTo(startX, startY);
-        this.ctx.lineTo(endX, endY);
-        this.ctx.stroke();
-        this.ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = gradient;
+        ctx.lineWidth = 2;
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = '#ffbd55';
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    renderBombBlastPreview(
+        ctx = this.ctx,
+        player = this.player,
+        camera = this.camera,
+        mouseWorldPos = this.mouseWorldPos,
+        maze = this.maze
+    ) {
+        const bombRange = 20 + 520 * 1.8;
+        const blastCenter = this.getAimRayEnd(player, mouseWorldPos, maze, bombRange);
+        const centerColumn = Math.floor(blastCenter.x / maze.tileSize);
+        const centerRow = Math.floor(blastCenter.y / maze.tileSize);
+        const left = (centerColumn - 1) * maze.tileSize - camera.x;
+        const top = (centerRow - 1) * maze.tileSize - camera.y;
+        const zoneSize = maze.tileSize * 3;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 24, 24, 0.2)';
+        ctx.strokeStyle = 'rgba(255, 70, 70, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.fillRect(left, top, zoneSize, zoneSize);
+        ctx.strokeRect(left, top, zoneSize, zoneSize);
+        ctx.restore();
     }
 
     renderTeleportTarget() {

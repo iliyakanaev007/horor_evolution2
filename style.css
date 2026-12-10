@@ -60,10 +60,9 @@ body, html {
     opacity: 0.6;
 }
 
-/* Glitch & Chromatic Aberration when monster is close */
+/* Screen shake when the monster is close */
 .screen-glitch {
     animation: horror-shake 0.09s infinite;
-    filter: contrast(155%) saturate(145%) hue-rotate(18deg);
 }
 
 @keyframes horror-shake {

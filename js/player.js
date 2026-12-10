@@ -86,6 +86,7 @@ class Player {
         const dx = mouseWorldPos.x - this.x;
         const dy = mouseWorldPos.y - this.y;
         this.angle = Math.atan2(dy, dx);
+        this.isAiming = Boolean(keys.aiming);
 
         // Shadow hiding input is normalized by the game engine from the saved key bindings.
         if (this.staminaExhausted && this.stamina >= this.maxStamina) {
@@ -155,6 +156,9 @@ class Player {
         // Slight speed penalty when carrying heavy coal
         if (this.coalCount > 0) {
             this.speed *= 0.88;
+        }
+        if (this.isAiming) {
+            this.speed *= 0.5;
         }
 
         // Apply movement with wall collision & sliding
@@ -275,95 +279,69 @@ class Player {
             ctx.fillRect(this.radius * 0.6 + 2, 8, 4, 6);
         }
 
-        if (this.selectedItem) {
+        const carriedItems = [
+            ...Array(this.stoneCount).fill('stone'),
+            ...Array(this.coalCount).fill('coal'),
+            ...Array(this.bombCount).fill('bomb')
+        ];
+        const selectedIndex = carriedItems.indexOf(this.selectedItem);
+        if (selectedIndex > 0) {
+            [carriedItems[0], carriedItems[selectedIndex]] =
+                [carriedItems[selectedIndex], carriedItems[0]];
+        }
+
+        const itemSlots = [
+            [this.radius + 10, 8],
+            [this.radius * 0.7, -8],
+            [this.radius * 0.7, 12]
+        ];
+        carriedItems.forEach((type, index) => {
+            const [itemX, itemY] = itemSlots[index] || [
+                this.radius * 0.7,
+                19 + (index - itemSlots.length + 1) * 7
+            ];
             ctx.save();
-            ctx.translate(this.radius + 10, 8);
-            ctx.shadowBlur = 7;
-            if (this.selectedItem === 'stone') {
-                ctx.fillStyle = '#b7c5ca';
+            ctx.translate(itemX, itemY);
+            ctx.shadowBlur = 6;
+
+            if (type === 'stone') {
+                ctx.fillStyle = '#9aa8ad';
                 ctx.shadowColor = '#d6eff5';
                 ctx.beginPath();
                 ctx.moveTo(-5, 4);
                 ctx.lineTo(-3, -5);
-                ctx.lineTo(4, -4);
-                ctx.lineTo(6, 3);
+                ctx.lineTo(5, -4);
+                ctx.lineTo(7, 3);
                 ctx.closePath();
                 ctx.fill();
-            } else if (this.selectedItem === 'bomb') {
+            } else if (type === 'bomb') {
                 ctx.fillStyle = '#202020';
                 ctx.shadowColor = '#ff5500';
                 ctx.beginPath();
-                ctx.arc(0, 0, 5, 0, Math.PI * 2);
+                ctx.arc(0, 0, 6, 0, Math.PI * 2);
                 ctx.fill();
-                ctx.strokeStyle = '#ff9955';
+                ctx.strokeStyle = '#a16b46';
+                ctx.lineWidth = 2;
                 ctx.beginPath();
-                ctx.moveTo(2, -4);
-                ctx.lineTo(5, -7);
+                ctx.moveTo(3, -5);
+                ctx.lineTo(8, -9);
                 ctx.stroke();
-            } else if (this.selectedItem === 'coal') {
+            } else {
                 ctx.fillStyle = '#1a1a1a';
-                ctx.shadowColor = '#ff5500';
+                ctx.shadowColor = '#ff4500';
                 ctx.beginPath();
                 ctx.arc(0, 0, 5, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.strokeStyle = '#ff5500';
+                ctx.lineWidth = 1.5;
                 ctx.beginPath();
-                ctx.moveTo(-2, -1);
+                ctx.moveTo(-2, -2);
                 ctx.lineTo(2, 2);
                 ctx.stroke();
             }
+
             ctx.restore();
-        }
-
-        // Draw carried coal pieces
-        for (let i = 0; i < this.coalCount; i++) {
-            const coalY = -8 - i * 7;
-            ctx.shadowBlur = 6;
-            ctx.shadowColor = '#ff4500';
-            ctx.fillStyle = '#1a1a1a';
-            ctx.beginPath();
-            ctx.arc(this.radius * 0.7, coalY, Math.max(4, 6 - i), 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.strokeStyle = '#ff5500';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(this.radius * 0.7 - 2, coalY - 2);
-            ctx.lineTo(this.radius * 0.7 + 2, coalY + 2);
-            ctx.stroke();
-        }
-
-        // Draw carried stone pieces
-        for (let i = 0; i < this.stoneCount; i++) {
-            const stoneY = 12 - i * 7;
-            ctx.fillStyle = '#9aa8ad';
-            ctx.shadowBlur = 5;
-            ctx.shadowColor = '#d6eff5';
-            ctx.beginPath();
-            ctx.moveTo(this.radius * 0.7 - 5, stoneY + 4);
-            ctx.lineTo(this.radius * 0.7 - 3, stoneY - 5);
-            ctx.lineTo(this.radius * 0.7 + 5, stoneY - 4);
-            ctx.lineTo(this.radius * 0.7 + 7, stoneY + 3);
-            ctx.closePath();
-            ctx.fill();
-        }
-
-        // Draw carried bombs
-        for (let i = 0; i < this.bombCount; i++) {
-            const bombY = 19 - i * 9;
-            ctx.fillStyle = '#202020';
-            ctx.shadowBlur = 7;
-            ctx.shadowColor = '#ff5500';
-            ctx.beginPath();
-            ctx.arc(this.radius * 0.7, bombY, 7, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#a16b46';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(this.radius * 0.7 + 3, bombY - 6);
-            ctx.lineTo(this.radius * 0.7 + 8, bombY - 10);
-            ctx.stroke();
-        }
+        });
 
         ctx.restore();
     }
