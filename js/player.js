@@ -201,10 +201,10 @@ class Player {
             particleSystem.emitShadowVeil(this.x, this.y);
         }
 
-        // Generate Scent Trail (DOES NOT generate when hiding in shadows!)
+        // Hiding affects visibility and sound, but does not stop scent trails.
         const now = performance.now();
         const scentInterval = this.isSprinting ? 220 : (this.coalCount > 0 ? 280 : 400); // ms
-        if (!this.isHiding && isMoving && (now - this.lastScentTime > scentInterval)) {
+        if (isMoving && (now - this.lastScentTime > scentInterval)) {
             this.lastScentTime = now;
             this.scentTrail.push({
                 x: this.x,
@@ -212,14 +212,14 @@ class Player {
                 age: 0,
                 isCoal: this.coalCount > 0
             });
-            // Visual particles for scent
-            particleSystem.emitScent(this.x, this.y, this.coalCount > 0);
+            if (!this.isHiding) {
+                particleSystem.emitScent(this.x, this.y, this.coalCount > 0);
+            }
         }
 
-        // Age scent trail & remove old scents (> 12 seconds normally, 4x faster dissipation in shadows)
-        const ageMultiplier = this.isHiding ? 4.0 : 1.0;
+        // Age scent trail & remove old scents (> 12 seconds)
         for (let i = this.scentTrail.length - 1; i >= 0; i--) {
-            this.scentTrail[i].age += dt * ageMultiplier;
+            this.scentTrail[i].age += dt;
             if (this.scentTrail[i].age > 12) {
                 this.scentTrail.splice(i, 1);
             }

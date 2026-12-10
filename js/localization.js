@@ -292,16 +292,18 @@ const ENGLISH_TEXT = {
         'Fire bombs from the grenade launcher with the left mouse button.',
     'ЛКМ поставьте два портала; они будут перемещать вас друг к другу.':
         'Place two portals with the left mouse button to travel between them.',
-    'Соберите уголь и избегайте красных отметок перед падением метеоритов.':
-        'Collect coal and avoid the red markers before meteors strike.',
-    'Соберите уголь и уворачивайтесь от красного луча монстра.':
-        'Collect coal and dodge the monster’s red laser.',
-    'Удерживайте ЛКМ, чтобы стрелять в направлении курсора.':
-        'Hold the left mouse button to shoot toward the cursor.',
-    'Нажимайте ЛКМ, чтобы стрелять бомбами в направлении курсора.':
-        'Click the left mouse button to fire bombs toward the cursor.',
-    'Нажмите ЛКМ на двух свободных клетках пола, чтобы создать пару порталов.':
-        'Click two clear floor tiles with the left mouse button to create a portal pair.',
+    'Подбирайте уголь и камни; удерживайте ЛКМ для прицеливания и отпустите, чтобы бросить. Избегайте меток метеоритов.':
+        'Collect coal and stones; hold the left mouse button to aim and release to throw. Avoid meteor markers.',
+    'Подбирайте уголь и камни; удерживайте ЛКМ для прицеливания и отпустите, чтобы бросить. Уворачивайтесь от лазера.':
+        'Collect coal and stones; hold the left mouse button to aim and release to throw. Dodge the laser.',
+    'Удерживайте ЛКМ для стрельбы. Камни и бомбы недоступны; уголь сдаётся у печи и не бросается.':
+        'Hold the left mouse button to shoot. Stones and bombs are unavailable; bring coal to the furnace, where it is deposited without throwing.',
+    'Нажимайте ЛКМ, чтобы стрелять бомбами. Камни и бомбы-предметы недоступны; уголь сдаётся у печи и не бросается.':
+        'Click the left mouse button to fire bombs. Stones and pickup bombs are unavailable; bring coal to the furnace, where it is deposited without throwing.',
+    'Нажмите ЛКМ на двух свободных клетках для порталов. Камни и бомбы недоступны; уголь сдаётся у печи и не бросается.':
+        'Click two clear floor tiles with the left mouse button to create portals. Stones and bombs are unavailable; bring coal to the furnace, where it is deposited without throwing.',
+    'В этом режиме уголь нельзя бросать. Подойдите к печи.':
+        'Coal cannot be thrown in this mode. Approach the furnace to deposit it.',
     'Попадите бомбой по монстру (уровень 2+).': 'Hit the monster with a bomb (level 2+).',
     'Попадите предметом по монстру сквозь хрупкую стену (уровень 2+).':
         'Hit the monster with an item through a fragile wall (level 2+).',

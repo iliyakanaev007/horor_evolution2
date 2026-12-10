@@ -7,7 +7,7 @@ const ARCADE_MODES = [
         achievementId: 'meteor',
         name: 'ОГНЕННЫЙ ДОЖДЬ',
         description: 'На случайные клетки падают метеориты: они оглушают монстра и убивают игрока.',
-        controls: 'Соберите уголь и избегайте красных отметок перед падением метеоритов.',
+        controls: 'Подбирайте уголь и камни; удерживайте ЛКМ для прицеливания и отпустите, чтобы бросить. Избегайте меток метеоритов.',
         unlock: 'Попадите бомбой по монстру (уровень 2+).'
     },
     {
@@ -15,7 +15,7 @@ const ARCADE_MODES = [
         achievementId: 'laser',
         name: 'ЛАЗЕР',
         description: 'Монстр периодически стреляет сквозь стены смертельным лазером.',
-        controls: 'Соберите уголь и уворачивайтесь от красного луча монстра.',
+        controls: 'Подбирайте уголь и камни; удерживайте ЛКМ для прицеливания и отпустите, чтобы бросить. Уворачивайтесь от лазера.',
         unlock: 'Попадите предметом по монстру сквозь хрупкую стену (уровень 2+).'
     },
     {
@@ -23,7 +23,7 @@ const ARCADE_MODES = [
         achievementId: 'ak47',
         name: 'АК-47',
         description: 'Стреляйте ЛКМ; каждое попадание оглушает монстра на 1 секунду.',
-        controls: 'Удерживайте ЛКМ, чтобы стрелять в направлении курсора.',
+        controls: 'Удерживайте ЛКМ для стрельбы. Камни и бомбы недоступны; уголь сдаётся у печи и не бросается.',
         unlock: 'Пройдите уровень 5.'
     },
     {
@@ -31,7 +31,7 @@ const ARCADE_MODES = [
         achievementId: 'grenade',
         name: 'ГРАНАТОМЁТ',
         description: 'Стреляйте бомбами из гранатомёта с помощью ЛКМ.',
-        controls: 'Нажимайте ЛКМ, чтобы стрелять бомбами в направлении курсора.',
+        controls: 'Нажимайте ЛКМ, чтобы стрелять бомбами. Камни и бомбы-предметы недоступны; уголь сдаётся у печи и не бросается.',
         unlock: 'Пройдите уровень 6.'
     },
     {
@@ -39,10 +39,11 @@ const ARCADE_MODES = [
         achievementId: 'portals',
         name: 'ПОРТАЛЫ',
         description: 'ЛКМ поставьте два портала; они будут перемещать вас друг к другу.',
-        controls: 'Нажмите ЛКМ на двух свободных клетках пола, чтобы создать пару порталов.',
+        controls: 'Нажмите ЛКМ на двух свободных клетках для порталов. Камни и бомбы недоступны; уголь сдаётся у печи и не бросается.',
         unlock: 'Пять раз пройдите через порталы, не используя действия или оружие.'
     }
 ];
+const ARCADE_LEFT_CLICK_MODES = new Set(['ak47', 'grenade', 'portals']);
 const ROOM_COLORS = {
     coal: '#65472c',
     stone: '#506b7a',
@@ -656,9 +657,16 @@ class Game {
             return;
         }
 
-        this.arcadeLaser.timer -= dt;
-        if (!this.arcadeLaser.firing && this.arcadeLaser.timer <= 0) {
-            const laser = this.arcadeLaser;
+        const laser = this.arcadeLaser;
+        const shiftX = this.monster.x - laser.x1;
+        const shiftY = this.monster.y - laser.y1;
+        laser.x1 = this.monster.x;
+        laser.y1 = this.monster.y;
+        laser.x2 += shiftX;
+        laser.y2 += shiftY;
+
+        laser.timer -= dt;
+        if (!laser.firing && laser.timer <= 0) {
             const dx = laser.x2 - laser.x1;
             const dy = laser.y2 - laser.y1;
             const lengthSquared = dx * dx + dy * dy;
@@ -672,7 +680,7 @@ class Game {
                 this.showBombGameOver(this.t('АРКАДА: КОНЕЦ ИГРЫ'), this.t('СМЕРТЕЛЬНЫЙ ЛАЗЕР ПОПАЛ В ВАС.'));
                 return;
             }
-        } else if (this.arcadeLaser.firing && this.arcadeLaser.timer <= 0) {
+        } else if (laser.firing && laser.timer <= 0) {
             this.arcadeLaser = null;
         }
     }
@@ -1144,7 +1152,9 @@ class Game {
             }
 
             if (this.state === 'PLAYING') this.markArcadeAction();
-            if (this.state === 'PLAYING' && this.arcadeMode && e.button === 0) {
+            if (this.state === 'PLAYING' &&
+                ARCADE_LEFT_CLICK_MODES.has(this.arcadeMode) &&
+                e.button === 0) {
                 e.preventDefault();
                 this.arcadeMouseDown = true;
                 if (this.arcadeMode === 'portals') {
@@ -1468,6 +1478,10 @@ class Game {
             this.arcadeMode === 'portals' ? 0 : config.portals,
             this.currentLevel >= 4 ? 'compass' : 'map'
         );
+        if (ARCADE_LEFT_CLICK_MODES.has(this.arcadeMode)) {
+            this.maze.stoneNodes = [];
+            this.maze.bombNodes = [];
+        }
 
         // Player
         const pStartX = (this.maze.furnacePos.x + 1) * this.maze.tileSize;
@@ -1764,7 +1778,7 @@ class Game {
             { title: 'Бомба и печь', text: 'Бомба взрывается о стену или по истечении полёта. Взрыв разрушает стены и может убить игрока в квадрате 3×3 клетки.', task: 'Задача: запомните опасную область и не бросайте бомбу в печь.' },
             { title: 'Ловушки и рычаги', text: 'Шипы могут быть автоматическими или связанными с рычагом. Рычаг переключает шипы. На 4 уровне монстр слышит рычаги и подъём шипов.', task: `Задача: подойдите к рычагу и нажмите назначенную клавишу ${this.keyName(this.bindings.activateLever[0])}.` },
             { title: 'Порталы и улучшения', text: 'Пара порталов перемещает игрока в связанную точку. Улучшения рюкзака увеличивают число общих слотов предметов до конца уровня.', task: 'Задача: подойдите к зелёному улучшению и к фиолетовому порталу.' },
-            { title: 'Хрупкие стены и победа', text: 'Красно-коричневые стены с трещинами хрупкие. Любой брошенный предмет разрушает их. Соберите уголь и заполните печь, чтобы завершить уровень.', task: 'Задача: используйте предмет против треснувшей стены у центра карты.' },
+            { title: 'Хрупкие стены и победа', text: 'Обычные на вид стены с чёрными трещинами хрупкие. Любой брошенный предмет разрушает их. Соберите уголь и заполните печь, чтобы завершить уровень.', task: 'Задача: используйте предмет против треснувшей стены у центра карты.' },
             { title: 'Карта и компас', text: 'Карта показывает лабиринт, цвета комнат, ваше положение, порталы, шипы и рычаги, но не предметы. Компас с четвёртого уровня дополнительно показывает монстра красной точкой.', task: 'Задача: найдите и подберите карту с компасом, затем найдите на ней цветные комнаты, порталы, шипы и рычаг.' }
         ];
     }
@@ -2194,6 +2208,11 @@ class Game {
 
         if (!type) {
             setWarning("В КАРМАНАХ НЕТ ПРЕДМЕТОВ!", 900);
+            return;
+        }
+
+        if (!context && ARCADE_LEFT_CLICK_MODES.has(this.arcadeMode) && type === 'coal') {
+            setWarning(this.t('В этом режиме уголь нельзя бросать. Подойдите к печи.'), 1800);
             return;
         }
 
@@ -3022,15 +3041,23 @@ class Game {
                         ctx.fillRect(px + 7, py + t.tileSize / 2 - 2, t.tileSize - 14, 4);
                     }
                 } else if (t.grid[y][x] === 2) {
-                    ctx.fillStyle = '#5a3028';
+                    ctx.fillStyle = '#1b1021';
                     ctx.fillRect(px, py, t.tileSize, t.tileSize);
-                    ctx.strokeStyle = '#b8644f';
+                    ctx.strokeStyle = '#09040d';
+                    ctx.strokeRect(px + 1, py + 1, t.tileSize - 2, t.tileSize - 2);
+                    ctx.fillStyle = '#2b1735';
+                    ctx.fillRect(px, py, t.tileSize, 3);
+                    ctx.strokeStyle = '#000000';
+                    ctx.lineWidth = 4;
                     ctx.beginPath();
-                    ctx.moveTo(px + 8, py + 8);
-                    ctx.lineTo(px + 18, py + 17);
-                    ctx.lineTo(px + 12, py + 27);
-                    ctx.moveTo(px + 18, py + 17);
-                    ctx.lineTo(px + 34, py + 34);
+                    ctx.moveTo(px + 9, py + 5);
+                    ctx.lineTo(px + 18, py + 15);
+                    ctx.lineTo(px + 13, py + 25);
+                    ctx.lineTo(px + 22, py + 32);
+                    ctx.moveTo(px + 18, py + 15);
+                    ctx.lineTo(px + 30, py + 12);
+                    ctx.moveTo(px + 13, py + 25);
+                    ctx.lineTo(px + 6, py + 34);
                     ctx.stroke();
                 } else {
                     ctx.fillStyle = '#100914';
@@ -3566,9 +3593,7 @@ class Game {
                     // Dungeon Stone Wall
                     ctx.fillStyle = metalWall
                         ? '#52616b'
-                        : fragile
-                            ? (this.highContrastWalls ? '#9a7068' : '#5a3028')
-                            : (this.highContrastWalls ? '#77717d' : '#180f1e');
+                        : (this.highContrastWalls ? '#77717d' : '#180f1e');
                     ctx.fillRect(px, py, ts, ts);
 
                     // Wall Brick Details
@@ -3601,14 +3626,17 @@ class Game {
                     }
 
                     if (fragile) {
-                        ctx.strokeStyle = this.highContrastWalls ? '#ffb199' : '#b8644f';
-                        ctx.lineWidth = 2;
+                        ctx.strokeStyle = '#000000';
+                        ctx.lineWidth = 4;
                         ctx.beginPath();
-                        ctx.moveTo(px + 8, py + 8);
-                        ctx.lineTo(px + 18, py + 17);
-                        ctx.lineTo(px + 12, py + 27);
-                        ctx.moveTo(px + 18, py + 17);
-                        ctx.lineTo(px + 34, py + 34);
+                        ctx.moveTo(px + 9, py + 5);
+                        ctx.lineTo(px + 18, py + 15);
+                        ctx.lineTo(px + 13, py + 25);
+                        ctx.lineTo(px + 22, py + 32);
+                        ctx.moveTo(px + 18, py + 15);
+                        ctx.lineTo(px + 30, py + 12);
+                        ctx.moveTo(px + 13, py + 25);
+                        ctx.lineTo(px + 6, py + 34);
                         ctx.stroke();
                     }
 

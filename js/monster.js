@@ -377,16 +377,6 @@ class Monster {
 
         // 3. Scent Check (Level 3+)
         if (this.level >= 3) {
-            // If player is actively hiding in shadows, monster loses current scent tracking immediately
-            if (player.isHiding && !this.investigatingNoise &&
-                (this.state === MONSTER_STATES.TRACKING || this.state === MONSTER_STATES.SNIFFING)) {
-                this.state = MONSTER_STATES.SEARCHING;
-                this.stateTimer = 2.5;
-                this.targetPos = null;
-                this.path = [];
-                setWarning("🌫️ ТЫ СКРЫЛСЯ В ТЕНЯХ: МОНСТР ПОТЕРЯЛ ТВОЙ СЛЕД!", 2400);
-            }
-
             this.sniffCooldown -= dt;
             if (this.sniffCooldown <= 0 && this.state === MONSTER_STATES.PATROL) {
                 this.performSniff(player, maze, particleSystem, setWarning);
@@ -588,13 +578,6 @@ class Monster {
         this.state = MONSTER_STATES.SNIFFING;
         this.stateTimer = 1.6;
         window.soundEngine.playMonsterSniff();
-
-        // If player is hiding in shadows, the monster completely fails to scent anything!
-        if (player.isHiding) {
-            this.targetPos = null;
-            setWarning("🌫️ МОНСТР ПРИНЮХАЛСЯ, НО НЕ ЧУЕТ ТЕБЯ В ТЕНЯХ!", 2200);
-            return;
-        }
 
         let bestScent = null;
         let bestDist = Infinity;
