@@ -668,6 +668,62 @@ body, html {
     font-size: clamp(20px, 2.5vw, 26px);
 }
 
+.arcade-modal-content {
+    width: min(720px, 92vw);
+}
+
+.arcade-modal-content > p {
+    margin-bottom: 18px;
+}
+
+.arcade-mode-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin: 0 0 20px;
+}
+
+.arcade-mode-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 14px;
+    border: 1px solid #854a36;
+    border-radius: 10px;
+    background: rgba(15, 8, 18, 0.9);
+    color: #f2dfc8;
+    text-align: left;
+}
+
+.arcade-mode-card:not(:disabled) {
+    cursor: pointer;
+}
+
+.arcade-mode-card:not(:disabled):hover {
+    border-color: #ff9a42;
+    background: rgba(66, 23, 18, 0.9);
+}
+
+.arcade-mode-card:disabled {
+    opacity: 0.55;
+}
+
+.arcade-mode-name {
+    color: #ffc274;
+    font-weight: 700;
+}
+
+.arcade-mode-description,
+.arcade-mode-unlock {
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.arcade-mode-unlock {
+    color: #aaa0a8;
+}
+
 .save-status {
     margin: 10px 0 0 !important;
     color: #bcaeaa !important;
@@ -1392,6 +1448,11 @@ body, html {
     max-height: 100vh;
     padding: 18px 22px;
     overflow-y: auto;
+}
+
+.controls-modal-content > .contrast-toggle {
+    margin-bottom: 8px;
+    padding: 8px 12px;
 }
 
 .controls-modal-content h1 {

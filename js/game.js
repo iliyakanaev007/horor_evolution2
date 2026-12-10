@@ -1,6 +1,48 @@
 // Main Game Engine, Atmospheric FX, Dynamic Lighting & Jumpscare System
 
 const GAME_SAVE_KEY = 'dark-furnace-save-v1';
+const ARCADE_MODES = [
+    {
+        id: 'meteor',
+        achievementId: 'meteor',
+        name: 'ОГНЕННЫЙ ДОЖДЬ',
+        description: 'На случайные клетки падают метеориты: они оглушают монстра и убивают игрока.',
+        controls: 'Соберите уголь и избегайте красных отметок перед падением метеоритов.',
+        unlock: 'Попадите бомбой по монстру (уровень 2+).'
+    },
+    {
+        id: 'laser',
+        achievementId: 'laser',
+        name: 'ЛАЗЕР',
+        description: 'Монстр периодически стреляет сквозь стены смертельным лазером.',
+        controls: 'Соберите уголь и уворачивайтесь от красного луча монстра.',
+        unlock: 'Попадите предметом по монстру сквозь хрупкую стену (уровень 2+).'
+    },
+    {
+        id: 'ak47',
+        achievementId: 'ak47',
+        name: 'АК-47',
+        description: 'Стреляйте ЛКМ; каждое попадание оглушает монстра на 1 секунду.',
+        controls: 'Удерживайте ЛКМ, чтобы стрелять в направлении курсора.',
+        unlock: 'Пройдите уровень 5.'
+    },
+    {
+        id: 'grenade',
+        achievementId: 'grenade',
+        name: 'ГРАНАТОМЁТ',
+        description: 'Стреляйте бомбами из гранатомёта с помощью ЛКМ.',
+        controls: 'Нажимайте ЛКМ, чтобы стрелять бомбами в направлении курсора.',
+        unlock: 'Пройдите уровень 6.'
+    },
+    {
+        id: 'portals',
+        achievementId: 'portals',
+        name: 'ПОРТАЛЫ',
+        description: 'ЛКМ поставьте два портала; они будут перемещать вас друг к другу.',
+        controls: 'Нажмите ЛКМ на двух свободных клетках пола, чтобы создать пару порталов.',
+        unlock: 'Пять раз пройдите через порталы, не используя действия или оружие.'
+    }
+];
 const ROOM_COLORS = {
     coal: '#65472c',
     stone: '#506b7a',
@@ -69,6 +111,16 @@ class Game {
         this.throwAimMode = null;
         this.projectiles = [];
         this.droppedItems = [];
+        this.arcadeMode = null;
+        this.arcadeMouseDown = false;
+        this.arcadeShotCooldown = 0;
+        this.arcadePortalNoActionCount = 0;
+        this.arcadeMeteor = null;
+        this.arcadeMeteorCooldown = 0;
+        this.arcadeLaser = null;
+        this.arcadeLaserCooldown = 0;
+        this.arcadeTracers = [];
+        this.arcadePortalsPlaced = 0;
         this.trapClaimDuration = 2;
         this.mousePos = { x: 0, y: 0 };
         this.mouseWorldPos = { x: 0, y: 0 };
@@ -148,7 +200,8 @@ class Game {
             unlockedLevel: 1,
             checkpointLevel: 1,
             checkpointCoal: 0,
-            finished: false
+            finished: false,
+            achievements: []
         };
         this.storageWarning = null;
         this.loadGameData();
@@ -182,6 +235,10 @@ class Game {
             languageEnBtn: document.getElementById('language-en-btn'),
             languageRuBtn: document.getElementById('language-ru-btn'),
             exitGameBtn: document.getElementById('exit-game-btn'),
+            arcadeOpenBtn: document.getElementById('arcade-open-btn'),
+            arcadeModal: document.getElementById('arcade-modal'),
+            arcadeModeList: document.getElementById('arcade-mode-list'),
+            arcadeCloseBtn: document.getElementById('arcade-close-btn'),
             pauseModal: document.getElementById('pause-modal'),
             pauseContinueBtn: document.getElementById('pause-continue-btn'),
             pauseSettingsBtn: document.getElementById('pause-settings-btn'),
@@ -268,6 +325,11 @@ class Game {
                 );
             }
             this.progress.finished = saved.finished === true;
+            if (Array.isArray(saved.achievements)) {
+                this.progress.achievements = saved.achievements.filter(id =>
+                    ARCADE_MODES.some(mode => mode.achievementId === id)
+                );
+            }
             this.highContrastWalls = saved.highContrastWalls === true;
             this.soundMuted = saved.soundMuted === true;
             this.language = saved.language === 'ru' ? 'ru' : 'en';
@@ -326,6 +388,7 @@ class Game {
             checkpointLevel: this.progress.checkpointLevel,
             checkpointCoal: this.progress.checkpointCoal,
             finished: this.progress.finished,
+            achievements: this.progress.achievements,
             difficulty: this.difficulty,
             difficultyChosen: this.difficultyChosen,
             highContrastWalls: this.highContrastWalls,
@@ -343,6 +406,329 @@ class Game {
             if (this.dom && this.dom.saveStatus) {
                 this.dom.saveStatus.textContent = this.storageWarning;
             }
+        }
+    }
+
+    refreshArcadeModal() {
+        this.dom.arcadeModeList.replaceChildren();
+
+        for (const mode of ARCADE_MODES) {
+            const unlocked = this.progress.achievements.includes(mode.achievementId);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'arcade-mode-card';
+            button.dataset.arcadeMode = mode.id;
+            button.disabled = !unlocked;
+
+            const name = document.createElement('span');
+            name.className = 'arcade-mode-name';
+            name.textContent = this.t(mode.name);
+
+            const description = document.createElement('span');
+            description.className = 'arcade-mode-description';
+            description.textContent = this.t(mode.description);
+
+            const unlock = document.createElement('span');
+            unlock.className = 'arcade-mode-unlock';
+            unlock.textContent = `${this.t(unlocked ? 'ОТКРЫТО' : 'ЗАБЛОКИРОВАНО')}: ${this.t(mode.unlock)}`;
+
+            button.append(name, description, unlock);
+            this.dom.arcadeModeList.appendChild(button);
+        }
+    }
+
+    openArcadeModal() {
+        this.refreshArcadeModal();
+        this.dom.arcadeModal.classList.remove('hidden');
+    }
+
+    startArcadeMode(modeId) {
+        const mode = ARCADE_MODES.find(candidate => candidate.id === modeId);
+        if (!mode || !this.progress.achievements.includes(mode.achievementId)) return;
+
+        window.soundEngine.init();
+        window.soundEngine.resume();
+        if (window.soundEngine.isMuted !== this.soundMuted) {
+            window.soundEngine.toggleMute();
+        }
+        this.arcadeMode = mode.id;
+        this.startGame(2);
+    }
+
+    returnToArcadeMenu() {
+        window.soundEngine.setChaseIntensity(0);
+        this.state = 'START';
+        this.arcadeMode = null;
+        this.arcadeMouseDown = false;
+        this.dom.victoryModal.classList.add('hidden');
+        this.dom.arcadeModal.classList.add('hidden');
+        this.dom.gameoverModal.classList.add('hidden');
+        this.dom.startModal.classList.remove('hidden');
+        this.refreshDifficultySettings();
+        this.openArcadeModal();
+    }
+
+    unlockArcadeMode(achievementId) {
+        if (this.currentLevel < 2 && !['ak47', 'grenade'].includes(achievementId)) return;
+        if (!ARCADE_MODES.some(mode => mode.achievementId === achievementId) ||
+            this.progress.achievements.includes(achievementId)) return;
+
+        this.progress.achievements.push(achievementId);
+        this.saveGameData();
+        const mode = ARCADE_MODES.find(candidate => candidate.achievementId === achievementId);
+        if (this.state === 'PLAYING') {
+            this.setWarning(`${this.t('ОТКРЫТА МИНИ-ИГРА')}: ${this.t(mode.name)}!`, 3000);
+        }
+        if (this.dom.arcadeModal && !this.dom.arcadeModal.classList.contains('hidden')) {
+            this.refreshArcadeModal();
+        }
+    }
+
+    markArcadeAction() {
+        this.arcadePortalNoActionCount = 0;
+    }
+
+    placeArcadePortal() {
+        const gx = Math.floor(this.mouseWorldPos.x / this.maze.tileSize);
+        const gy = Math.floor(this.mouseWorldPos.y / this.maze.tileSize);
+        if (this.maze.isWall(gx, gy) ||
+            Math.hypot(this.player.x - (gx + 0.5) * this.maze.tileSize,
+                this.player.y - (gy + 0.5) * this.maze.tileSize) < 64 ||
+            Math.hypot(this.monster.x - (gx + 0.5) * this.maze.tileSize,
+                this.monster.y - (gy + 0.5) * this.maze.tileSize) < 64) {
+            this.setWarning(this.t('ВЫБЕРИТЕ СВОБОДНУЮ КЛЕТКУ ПОЛА ДАЛЬШЕ ОТ ПЕРСОНАЖЕЙ.'), 1800);
+            return;
+        }
+
+        if (this.maze.teleports.length >= 2) this.maze.teleports = [];
+        if (this.maze.teleports.some(portal => portal.x === gx && portal.y === gy)) return;
+
+        const index = this.maze.teleports.length;
+        const color = index === 0 ? '#b545ff' : '#00e5ff';
+        const name = index === 0 ? 'ФИОЛЕТОВЫЙ ПОРТАЛ' : 'ЛАЗУРНЫЙ ПОРТАЛ';
+        const portal = {
+            id: index,
+            roomId: null,
+            x: gx,
+            y: gy,
+            worldX: (gx + 0.5) * this.maze.tileSize,
+            worldY: (gy + 0.5) * this.maze.tileSize,
+            targetIndex: index === 0 ? -1 : 0,
+            color,
+            glow: index === 0 ? '#9400d3' : '#0088cc',
+            name,
+            pairId: 0
+        };
+        this.maze.teleports.push(portal);
+
+        if (this.maze.teleports.length === 2) {
+            this.maze.teleports[0].targetIndex = 1;
+            this.maze.teleports[1].targetIndex = 0;
+            this.setWarning(this.t('ПОРТАЛЫ СОЕДИНЕНЫ. ПРОЙДИТЕ ЧЕРЕЗ ЛЮБОЙ ИЗ НИХ.'), 2200);
+        } else {
+            this.setWarning(this.t('ПЕРВЫЙ ПОРТАЛ УСТАНОВЛЕН. ПОСТАВЬТЕ ВТОРОЙ.'), 1800);
+        }
+        this.arcadePortalsPlaced = this.maze.teleports.length;
+    }
+
+    fireArcadeGrenade() {
+        if (this.arcadeShotCooldown > 0) return;
+        const direction = this.getArcadeAimDirection();
+        this.projectiles.push({
+            type: 'bomb',
+            x: this.player.x + direction.x * 20,
+            y: this.player.y + direction.y * 20,
+            vx: direction.x * 430,
+            vy: direction.y * 430,
+            life: 1.8,
+            portalCooldown: 0,
+            radius: 10
+        });
+        this.arcadeShotCooldown = 0.7;
+    }
+
+    getArcadeAimDirection() {
+        let dx = this.mouseWorldPos.x - this.player.x;
+        let dy = this.mouseWorldPos.y - this.player.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance < 1) return { x: Math.cos(this.player.angle), y: Math.sin(this.player.angle) };
+        return { x: dx / distance, y: dy / distance };
+    }
+
+    fireArcadeRifle() {
+        const end = this.getAimRayEnd();
+        const dx = end.x - this.player.x;
+        const dy = end.y - this.player.y;
+        const lengthSquared = dx * dx + dy * dy;
+        const projection = lengthSquared > 0
+            ? Math.max(0, Math.min(1, ((this.monster.x - this.player.x) * dx +
+                (this.monster.y - this.player.y) * dy) / lengthSquared))
+            : 0;
+        const closestX = this.player.x + dx * projection;
+        const closestY = this.player.y + dy * projection;
+        this.arcadeTracers.push({
+            x1: this.player.x,
+            y1: this.player.y,
+            x2: end.x,
+            y2: end.y,
+            expiresAt: performance.now() + 90
+        });
+        if (Math.hypot(this.monster.x - closestX, this.monster.y - closestY) <= this.monster.radius + 5) {
+            this.monster.stun((text, duration) => this.setWarning(text, duration), 1);
+        }
+        window.soundEngine.playTrapTrigger();
+    }
+
+    updateArcadeMode(dt) {
+        if (!this.arcadeMode) return;
+        this.arcadeShotCooldown = Math.max(0, this.arcadeShotCooldown - dt);
+        this.arcadeTracers = this.arcadeTracers.filter(tracer => tracer.expiresAt > performance.now());
+
+        if (this.arcadeMode === 'ak47' && this.arcadeMouseDown && this.arcadeShotCooldown <= 0) {
+            this.fireArcadeRifle();
+            this.arcadeShotCooldown = 0.16;
+        } else if (this.arcadeMode === 'meteor') {
+            this.updateArcadeMeteor(dt);
+        } else if (this.arcadeMode === 'laser') {
+            this.updateArcadeLaser(dt);
+        }
+    }
+
+    updateArcadeMeteor(dt) {
+        if (!this.arcadeMeteor) {
+            this.arcadeMeteorCooldown -= dt;
+            if (this.arcadeMeteorCooldown > 0) return;
+
+            const floors = [];
+            for (let y = 1; y < this.maze.rows - 1; y++) {
+                for (let x = 1; x < this.maze.cols - 1; x++) {
+                    if (!this.maze.isWall(x, y)) floors.push({ x, y });
+                }
+            }
+            if (floors.length === 0) {
+                this.arcadeMeteorCooldown = 3;
+                return;
+            }
+            const target = floors[Math.floor(Math.random() * floors.length)];
+            this.arcadeMeteor = {
+                x: (target.x + 0.5) * this.maze.tileSize,
+                y: (target.y + 0.5) * this.maze.tileSize,
+                timer: 0.9
+            };
+            this.arcadeMeteorCooldown = 4 + Math.random() * 2;
+            return;
+        }
+
+        this.arcadeMeteor.timer -= dt;
+        if (this.arcadeMeteor.timer > 0) return;
+
+        const { x, y } = this.arcadeMeteor;
+        this.particleSystem.emitLevelExplosion(x, y);
+        if (Math.hypot(this.monster.x - x, this.monster.y - y) <= this.maze.tileSize * 1.5) {
+            this.monster.stun((text, duration) => this.setWarning(text, duration), 2);
+        }
+        if (Math.hypot(this.player.x - x, this.player.y - y) <= this.maze.tileSize * 0.55) {
+            this.arcadeMeteor = null;
+            this.showBombGameOver(this.t('АРКАДА: КОНЕЦ ИГРЫ'), this.t('МЕТЕОРИТ ПОПАЛ В ВАС.'));
+            return;
+        }
+        this.arcadeMeteor = null;
+    }
+
+    updateArcadeLaser(dt) {
+        if (!this.arcadeLaser) {
+            this.arcadeLaserCooldown -= dt;
+            if (this.arcadeLaserCooldown > 0 || this.monster.stunTimer > 0) return;
+
+            const dx = this.player.x - this.monster.x;
+            const dy = this.player.y - this.monster.y;
+            const length = Math.hypot(dx, dy) || 1;
+            const range = Math.hypot(this.maze.cols, this.maze.rows) * this.maze.tileSize;
+            this.arcadeLaser = {
+                x1: this.monster.x,
+                y1: this.monster.y,
+                x2: this.monster.x + dx / length * range,
+                y2: this.monster.y + dy / length * range,
+                timer: 0.8,
+                firing: false
+            };
+            this.arcadeLaserCooldown = 4.5;
+            return;
+        }
+
+        this.arcadeLaser.timer -= dt;
+        if (!this.arcadeLaser.firing && this.arcadeLaser.timer <= 0) {
+            const laser = this.arcadeLaser;
+            const dx = laser.x2 - laser.x1;
+            const dy = laser.y2 - laser.y1;
+            const lengthSquared = dx * dx + dy * dy;
+            const projection = Math.max(0, Math.min(1, ((this.player.x - laser.x1) * dx +
+                (this.player.y - laser.y1) * dy) / lengthSquared));
+            const closestX = laser.x1 + dx * projection;
+            const closestY = laser.y1 + dy * projection;
+            laser.firing = true;
+            laser.timer = 0.14;
+            if (Math.hypot(this.player.x - closestX, this.player.y - closestY) <= this.player.radius + 12) {
+                this.showBombGameOver(this.t('АРКАДА: КОНЕЦ ИГРЫ'), this.t('СМЕРТЕЛЬНЫЙ ЛАЗЕР ПОПАЛ В ВАС.'));
+                return;
+            }
+        } else if (this.arcadeLaser.firing && this.arcadeLaser.timer <= 0) {
+            this.arcadeLaser = null;
+        }
+    }
+
+    renderArcadeEffects(ctx) {
+        if (this.arcadeMeteor) {
+            const pulse = 0.7 + Math.sin(performance.now() * 0.02) * 0.3;
+            const fallProgress = 1 - this.arcadeMeteor.timer / 0.9;
+            ctx.save();
+            ctx.strokeStyle = `rgba(255, 40, 20, ${pulse})`;
+            ctx.fillStyle = 'rgba(255, 30, 0, 0.14)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(this.arcadeMeteor.x, this.arcadeMeteor.y, this.maze.tileSize * 0.42, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.shadowColor = '#ff4a1f';
+            ctx.shadowBlur = 18;
+            ctx.fillStyle = '#ffb53b';
+            ctx.beginPath();
+            ctx.arc(
+                this.arcadeMeteor.x,
+                this.arcadeMeteor.y - (1 - fallProgress) * 110,
+                9 + fallProgress * 5,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+            ctx.restore();
+        }
+
+        if (this.arcadeLaser) {
+            ctx.save();
+            ctx.strokeStyle = this.arcadeLaser.firing ? '#fff1cf' : 'rgba(255, 25, 45, 0.78)';
+            ctx.shadowColor = '#ff153d';
+            ctx.shadowBlur = this.arcadeLaser.firing ? 22 : 8;
+            ctx.lineWidth = this.arcadeLaser.firing ? 8 : 3;
+            ctx.setLineDash(this.arcadeLaser.firing ? [] : [12, 8]);
+            ctx.beginPath();
+            ctx.moveTo(this.arcadeLaser.x1, this.arcadeLaser.y1);
+            ctx.lineTo(this.arcadeLaser.x2, this.arcadeLaser.y2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        for (const tracer of this.arcadeTracers) {
+            ctx.save();
+            ctx.strokeStyle = '#ffd36e';
+            ctx.shadowColor = '#ff7a28';
+            ctx.shadowBlur = 10;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(tracer.x1, tracer.y1);
+            ctx.lineTo(tracer.x2, tracer.y2);
+            ctx.stroke();
+            ctx.restore();
         }
     }
 
@@ -416,6 +802,7 @@ class Game {
     }
 
     startFromMenu() {
+        this.arcadeMode = null;
         if (this.progress.finished) {
             this.startGame(1);
         } else if (this.difficulty === 'easy') {
@@ -428,6 +815,7 @@ class Game {
     }
 
     restartButtonLabel() {
+        if (this.arcadeMode) return this.t('ПЕРЕЗАПУСТИТЬ МИНИ-ИГРУ');
         if (this.difficulty === 'easy' && this.progress.checkpointLevel > 1) {
             return `${this.t('ПРОДОЛЖИТЬ УРОВЕНЬ')} ${this.progress.checkpointLevel}`;
         }
@@ -607,6 +995,7 @@ class Game {
 
     openPauseMenu() {
         if (this.state !== 'PLAYING') return;
+        this.markArcadeAction();
         this.state = 'PAUSED';
         this.keys = {};
         this.dom.pauseModal.classList.remove('hidden');
@@ -674,6 +1063,11 @@ class Game {
             }
 
             if (e.code === 'Escape') {
+                if (!this.dom.arcadeModal.classList.contains('hidden')) {
+                    this.dom.arcadeModal.classList.add('hidden');
+                    e.preventDefault();
+                    return;
+                }
                 if (!this.dom.controlsModal.classList.contains('hidden')) {
                     this.closeSettings();
                     e.preventDefault();
@@ -692,6 +1086,14 @@ class Game {
             }
 
             this.keys[e.code] = true;
+            if (this.state === 'PLAYING' && ![
+                ...this.bindings.moveUp,
+                ...this.bindings.moveDown,
+                ...this.bindings.moveLeft,
+                ...this.bindings.moveRight
+            ].includes(e.code)) {
+                this.markArcadeAction();
+            }
             if ((this.state === 'PLAYING' || this.state === 'TUTORIAL') && this.bindings.throwItem.includes(e.code)) {
                 e.preventDefault();
                 if (!e.repeat) this.throwRequested = true;
@@ -722,6 +1124,7 @@ class Game {
             this.keys = {};
             this.throwAimActive = false;
             this.throwAimMode = null;
+            this.arcadeMouseDown = false;
         });
 
         window.addEventListener('mousemove', (e) => {
@@ -736,6 +1139,21 @@ class Game {
                 if (mouseCode && this.bindingCapture.dataset.action === 'throwItem') {
                     e.preventDefault();
                     this.finishBindingCapture(mouseCode);
+                }
+                return;
+            }
+
+            if (this.state === 'PLAYING') this.markArcadeAction();
+            if (this.state === 'PLAYING' && this.arcadeMode && e.button === 0) {
+                e.preventDefault();
+                this.arcadeMouseDown = true;
+                if (this.arcadeMode === 'portals') {
+                    this.placeArcadePortal();
+                } else if (this.arcadeMode === 'grenade') {
+                    this.fireArcadeGrenade();
+                } else if (this.arcadeMode === 'ak47') {
+                    this.fireArcadeRifle();
+                    this.arcadeShotCooldown = 0.16;
                 }
                 return;
             }
@@ -762,6 +1180,7 @@ class Game {
         });
 
         window.addEventListener('mouseup', (e) => {
+            if (e.button === 0) this.arcadeMouseDown = false;
             if (e.button !== 0 || !this.throwAimActive) return;
             const shouldThrow = (this.throwAimMode === 'game' && this.state === 'PLAYING') ||
                 (this.throwAimMode === 'tutorial' && this.state === 'TUTORIAL');
@@ -773,6 +1192,7 @@ class Game {
         window.addEventListener('wheel', (e) => {
             if (this.state === 'PLAYING' && e.target === this.canvas) {
                 e.preventDefault();
+                this.markArcadeAction();
                 const changed = this.cycleHeldItem(e.deltaY > 0 ? 1 : -1);
                 if (changed && this.throwAimActive) {
                     this.throwAimActive = false;
@@ -811,6 +1231,12 @@ class Game {
         });
 
         this.dom.controlsOpenBtn.addEventListener('click', () => this.openSettings());
+        this.dom.arcadeOpenBtn.addEventListener('click', () => this.openArcadeModal());
+        this.dom.arcadeCloseBtn.addEventListener('click', () => this.dom.arcadeModal.classList.add('hidden'));
+        this.dom.arcadeModeList.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-arcade-mode]');
+            if (button && !button.disabled) this.startArcadeMode(button.dataset.arcadeMode);
+        });
         this.dom.languageEnBtn.addEventListener('click', () => this.setLanguage('en'));
         this.dom.languageRuBtn.addEventListener('click', () => this.setLanguage('ru'));
         this.dom.difficultySelect.addEventListener('change', (event) => {
@@ -862,7 +1288,9 @@ class Game {
         });
 
         this.dom.restartBtn.addEventListener('click', () => {
-            if (this.difficulty === 'easy') {
+            if (this.arcadeMode) {
+                this.startArcadeMode(this.arcadeMode);
+            } else if (this.difficulty === 'easy') {
                 this.startGame(this.progress.checkpointLevel, true);
             } else if (this.currentLevel === 6) {
                 this.startGame(6, true);
@@ -874,6 +1302,7 @@ class Game {
         this.dom.gameoverHomeBtn.addEventListener('click', () => {
             window.soundEngine.setChaseIntensity(0);
             this.state = 'START';
+            this.arcadeMode = null;
             this.dom.gameoverModal.classList.add('hidden');
             this.dom.controlsModal.classList.add('hidden');
             this.dom.startModal.classList.remove('hidden');
@@ -883,7 +1312,12 @@ class Game {
         });
 
         this.dom.victoryRestartBtn.addEventListener('click', () => {
-            this.startGame(1);
+            if (this.arcadeMode) {
+                this.returnToArcadeMenu();
+            } else {
+                this.arcadeMode = null;
+                this.startGame(1);
+            }
         });
 
         this.dom.optionalLevelBtn.addEventListener('click', () => {
@@ -1003,15 +1437,27 @@ class Game {
         this.throwAimMode = null;
         this.projectiles = [];
         this.droppedItems = [];
+        this.arcadeMouseDown = false;
+        this.arcadeShotCooldown = 0;
+        this.arcadePortalNoActionCount = 0;
+        this.arcadeMeteor = null;
+        this.arcadeMeteorCooldown = 3;
+        this.arcadeLaser = null;
+        this.arcadeLaserCooldown = 4;
+        this.arcadeTracers = [];
+        this.arcadePortalsPlaced = 0;
         const config = this.levelData[this.currentLevel];
 
-        const shouldResume = level !== 6 && resumeCheckpoint && this.progress.checkpointLevel === level;
+        const shouldResume = !this.arcadeMode && level !== 6 &&
+            resumeCheckpoint && this.progress.checkpointLevel === level;
         this.coalInFurnace = shouldResume ? this.progress.checkpointCoal : 0;
-        this.progress.checkpointLevel = level;
-        this.progress.checkpointCoal = this.currentLevel === 6 ? 0 : this.coalInFurnace;
-        this.progress.finished = false;
-        this.saveGameData();
-        this.refreshStartButton();
+        if (!this.arcadeMode) {
+            this.progress.checkpointLevel = level;
+            this.progress.checkpointCoal = this.currentLevel === 6 ? 0 : this.coalInFurnace;
+            this.progress.finished = false;
+            this.saveGameData();
+            this.refreshStartButton();
+        }
         this.coalNeeded = config.coal;
 
         // Maze
@@ -1019,7 +1465,7 @@ class Game {
         this.maze.generate(
             this.coalNeeded,
             config.upgrades,
-            config.portals,
+            this.arcadeMode === 'portals' ? 0 : config.portals,
             this.currentLevel >= 4 ? 'compass' : 'map'
         );
 
@@ -1064,6 +1510,7 @@ class Game {
         this.dom.levelModal.classList.add('hidden');
         this.dom.gameoverModal.classList.add('hidden');
         this.dom.victoryModal.classList.add('hidden');
+        this.dom.arcadeModal.classList.add('hidden');
         const h2 = this.dom.gameoverModal.querySelector('h2');
         const p = this.dom.gameoverModal.querySelector('p');
         if (h2) h2.textContent = this.t('МОНСТР ПОЙМАЛ ВАС');
@@ -1080,8 +1527,13 @@ class Game {
 
     updateHUD() {
         const config = this.levelData[this.currentLevel];
-        this.dom.levelTitle.textContent = this.t(config.title);
-        this.dom.monsterAbility.textContent = this.t(config.abilityName);
+        const arcadeMode = ARCADE_MODES.find(mode => mode.id === this.arcadeMode);
+        this.dom.levelTitle.textContent = arcadeMode
+            ? `${this.t('АРКАДА')}: ${this.t(arcadeMode.name)}`
+            : this.t(config.title);
+        this.dom.monsterAbility.textContent = arcadeMode
+            ? this.t('АРКАДНЫЙ РЕЖИМ')
+            : this.t(config.abilityName);
 
         this.dom.coalSlots.innerHTML = '';
         for (let i = 0; i < this.coalNeeded; i++) {
@@ -1117,6 +1569,10 @@ class Game {
         } else {
             this.dom.inventoryText.textContent = this.t("КАРМАНЫ ПУСТЫ (ИЩИТЕ УГОЛЬ ИЛИ КАМНИ)");
             this.dom.inventoryText.style.color = '#aaaaaa';
+        }
+        if (arcadeMode) {
+            this.dom.inventoryText.textContent = this.t(arcadeMode.controls);
+            this.dom.inventoryText.style.color = '#ffc274';
         }
 
         if (this.dom.stealthBadge && this.dom.stealthText && this.player) {
@@ -1239,6 +1695,28 @@ class Game {
         this.tutorial.maze = new Maze(13, 13, this.tutorial.tileSize);
         this.tutorial.maze.grid = this.tutorial.grid;
         this.tutorial.maze.furnacePos = { x: 11, y: 11, w: 2, h: 2 };
+        const tutorialTunnelCells = [
+            { x: 6, y: 11 },
+            { x: 7, y: 11 },
+            { x: 8, y: 11 }
+        ];
+        this.tutorial.maze.monsterTunnels = [{
+            orientation: 'horizontal',
+            cells: tutorialTunnelCells,
+            entrances: [{ x: 5, y: 11 }, { x: 9, y: 11 }]
+        }];
+        this.tutorial.maze.monsterTunnelCells = new Map(
+            tutorialTunnelCells.map(cell => [`${cell.x},${cell.y}`, 'horizontal'])
+        );
+        this.tutorial.maze.monsterTunnelWalls = new Set(
+            tutorialTunnelCells.flatMap(cell => [
+                `${cell.x},${cell.y - 1}`,
+                `${cell.x},${cell.y + 1}`
+            ])
+        );
+        tutorialTunnelCells.forEach(cell => {
+            this.tutorial.grid[cell.y][cell.x] = 1;
+        });
         this.tutorial.maze.spikeTraps = [{
             x: this.tutorial.trap.x,
             y: this.tutorial.trap.y,
@@ -1328,6 +1806,9 @@ class Game {
         this.tutorial.particles.particles = [];
         this.tutorial.grid = this.tutorial.baseGrid.map(row => row.slice());
         this.tutorial.maze.grid = this.tutorial.grid;
+        this.tutorial.maze.monsterTunnels[0].cells.forEach(cell => {
+            this.tutorial.grid[cell.y][cell.x] = 1;
+        });
         this.tutorial.maze.spikeTraps[0].raised = false;
         this.tutorial.player.reset(72, 72);
         this.tutorial.monster.setLevel(v.monster ? 4 : 1, 528, 72);
@@ -1584,6 +2065,7 @@ class Game {
                 projectile.y
             );
             if (monsterInBlastArea) {
+                if (this.currentLevel >= 2) this.unlockArcadeMode('meteor');
                 this.monster.stun(
                     (text, duration) => this.setWarning(text, duration),
                     7.5,
@@ -1797,6 +2279,7 @@ class Game {
             const fragileDestroyed = maze.destroyFragileWallAt(nextX, nextY, projectile.radius);
             if (fragileDestroyed > 0) {
                 if (!context) this.shakeAmount = Math.max(this.shakeAmount, 5);
+                projectile.brokeFragileWall = true;
                 (context ? context.particles : this.particleSystem).emitLevelExplosion(nextX, nextY);
                 setWarning("ХРУПКАЯ СТЕНА РАЗРУШЕНА!", 1400);
             }
@@ -1868,6 +2351,9 @@ class Game {
                     explodeBomb(projectile);
                 } else {
                     monster.stun(setWarning);
+                    if (!context && projectile.brokeFragileWall && this.currentLevel >= 2) {
+                        this.unlockArcadeMode('laser');
+                    }
                 }
             }
 
@@ -1910,6 +2396,8 @@ class Game {
         this.monster.update(dt, this.player, this.maze, this.particleSystem, (t, d) => this.setWarning(t, d));
         this.particleSystem.update(dt);
         this.updateThrownItems(dt);
+        this.updateArcadeMode(dt);
+        if (this.state !== 'PLAYING') return;
 
         this.updateSpikeTraps(dt);
         if (this.leverActivationRequested) {
@@ -2213,6 +2701,12 @@ class Game {
                             this.shakeAmount = 14;
 
                             this.setWarning(`🌀 ВЫ ПЕРЕМЕСТИЛИСЬ ЧЕРЕЗ ${tele.name}!`, 2200);
+                            if (this.currentLevel >= 2) {
+                                this.arcadePortalNoActionCount++;
+                                if (this.arcadePortalNoActionCount >= 5) {
+                                    this.unlockArcadeMode('portals');
+                                }
+                            }
                             break;
                         }
                     }
@@ -2387,6 +2881,20 @@ class Game {
         window.soundEngine.setChaseIntensity(0);
         window.soundEngine.playLevelUp();
 
+        if (this.arcadeMode) {
+            this.state = 'VICTORY';
+            this.dom.victoryTitle.textContent = this.t('МИНИ-ИГРА ПРОЙДЕНА!');
+            this.dom.victorySubtitle.textContent = this.t('ОБЫЧНАЯ ЦЕЛЬ ВЫПОЛНЕНА');
+            this.dom.victoryText.textContent = this.t('Вы собрали весь уголь и разожгли печь.');
+            this.dom.optionalLevelBtn.classList.add('hidden');
+            this.dom.victoryRestartBtn.textContent = this.t('ВЕРНУТЬСЯ В АРКАДУ');
+            this.dom.victoryModal.classList.remove('hidden');
+            return;
+        }
+
+        if (this.currentLevel === 5) this.unlockArcadeMode('ak47');
+        if (this.currentLevel === 6) this.unlockArcadeMode('grenade');
+
         if (this.currentLevel === this.maxLevel) {
             this.progress.finished = true;
             this.progress.checkpointLevel = 1;
@@ -2482,12 +2990,37 @@ class Game {
                 const px = x * t.tileSize;
                 const py = y * t.tileSize;
                 if (t.grid[y][x] === 1) {
-                    ctx.fillStyle = '#1b1021';
+                    const metalWall = t.maze.monsterTunnelWalls.has(`${x},${y}`);
+                    ctx.fillStyle = metalWall ? '#52616b' : '#1b1021';
                     ctx.fillRect(px, py, t.tileSize, t.tileSize);
-                    ctx.strokeStyle = '#09040d';
+                    ctx.strokeStyle = metalWall ? '#c1cbd2' : '#09040d';
                     ctx.strokeRect(px + 1, py + 1, t.tileSize - 2, t.tileSize - 2);
-                    ctx.fillStyle = '#2b1735';
+                    ctx.fillStyle = metalWall ? '#aab6bd' : '#2b1735';
                     ctx.fillRect(px, py, t.tileSize, 3);
+                    if (metalWall) {
+                        ctx.fillStyle = '#35414a';
+                        ctx.fillRect(px + 5, py + t.tileSize / 2 - 2, t.tileSize - 10, 4);
+                        ctx.fillStyle = '#d5dde1';
+                        for (const [boltX, boltY] of [
+                            [7, 7],
+                            [t.tileSize - 7, 7],
+                            [7, t.tileSize - 7],
+                            [t.tileSize - 7, t.tileSize - 7]
+                        ]) {
+                            ctx.beginPath();
+                            ctx.arc(px + boltX, py + boltY, 2, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                    if (t.maze.monsterTunnelCells.has(`${x},${y}`)) {
+                        ctx.fillStyle = 'rgba(190, 25, 45, 0.32)';
+                        ctx.fillRect(px, py, t.tileSize, t.tileSize);
+                        ctx.strokeStyle = '#f04457';
+                        ctx.lineWidth = 3;
+                        ctx.strokeRect(px + 3, py + 3, t.tileSize - 6, t.tileSize - 6);
+                        ctx.fillStyle = '#ff4356';
+                        ctx.fillRect(px + 7, py + t.tileSize / 2 - 2, t.tileSize - 14, 4);
+                    }
                 } else if (t.grid[y][x] === 2) {
                     ctx.fillStyle = '#5a3028';
                     ctx.fillRect(px, py, t.tileSize, t.tileSize);
@@ -2739,6 +3272,7 @@ class Game {
 
         // 10. Monster Body & Writhing Tentacles
         this.monster.draw(this.ctx);
+        this.renderArcadeEffects(this.ctx);
 
         this.ctx.restore();
 
@@ -3026,21 +3560,45 @@ class Game {
                 const py = y * ts;
 
                 if (this.maze.grid[y][x] === 1 || this.maze.grid[y][x] === 2) {
-                    const fragile = this.maze.grid[y][x] === 2;
+                    const wallKey = `${x},${y}`;
+                    const metalWall = this.maze.monsterTunnelWalls.has(wallKey);
+                    const fragile = this.maze.grid[y][x] === 2 && !metalWall;
                     // Dungeon Stone Wall
-                    ctx.fillStyle = fragile
-                        ? (this.highContrastWalls ? '#9a7068' : '#5a3028')
-                        : (this.highContrastWalls ? '#77717d' : '#180f1e');
+                    ctx.fillStyle = metalWall
+                        ? '#52616b'
+                        : fragile
+                            ? (this.highContrastWalls ? '#9a7068' : '#5a3028')
+                            : (this.highContrastWalls ? '#77717d' : '#180f1e');
                     ctx.fillRect(px, py, ts, ts);
 
                     // Wall Brick Details
-                    ctx.strokeStyle = this.highContrastWalls ? '#e5dce9' : '#0a050f';
+                    ctx.strokeStyle = metalWall
+                        ? '#c1cbd2'
+                        : this.highContrastWalls ? '#e5dce9' : '#0a050f';
                     ctx.lineWidth = 2;
                     ctx.strokeRect(px + 1, py + 1, ts - 2, ts - 2);
 
                     // Highlight top edge
-                    ctx.fillStyle = this.highContrastWalls ? '#f5e8c9' : '#2b1735';
+                    ctx.fillStyle = metalWall
+                        ? '#aab6bd'
+                        : this.highContrastWalls ? '#f5e8c9' : '#2b1735';
                     ctx.fillRect(px, py, ts, 3);
+
+                    if (metalWall) {
+                        ctx.fillStyle = '#35414a';
+                        ctx.fillRect(px + 5, py + ts / 2 - 2, ts - 10, 4);
+                        ctx.fillStyle = '#d5dde1';
+                        for (const [boltX, boltY] of [
+                            [7, 7],
+                            [ts - 7, 7],
+                            [7, ts - 7],
+                            [ts - 7, ts - 7]
+                        ]) {
+                            ctx.beginPath();
+                            ctx.arc(px + boltX, py + boltY, 2, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
 
                     if (fragile) {
                         ctx.strokeStyle = this.highContrastWalls ? '#ffb199' : '#b8644f';
@@ -3052,6 +3610,21 @@ class Game {
                         ctx.moveTo(px + 18, py + 17);
                         ctx.lineTo(px + 34, py + 34);
                         ctx.stroke();
+                    }
+
+                    const tunnelOrientation = this.maze.monsterTunnelCells.get(wallKey);
+                    if (tunnelOrientation) {
+                        ctx.fillStyle = 'rgba(190, 25, 45, 0.32)';
+                        ctx.fillRect(px, py, ts, ts);
+                        ctx.strokeStyle = '#f04457';
+                        ctx.lineWidth = 3;
+                        ctx.strokeRect(px + 3, py + 3, ts - 6, ts - 6);
+                        ctx.fillStyle = '#ff4356';
+                        if (tunnelOrientation === 'horizontal') {
+                            ctx.fillRect(px + 7, py + ts / 2 - 2, ts - 14, 4);
+                        } else {
+                            ctx.fillRect(px + ts / 2 - 2, py + 7, 4, ts - 14);
+                        }
                     }
                 } else {
                     const room = this.maze.isRoomFloor(x, y);
@@ -3643,9 +4216,14 @@ class Game {
         for (let y = 0; y < maze.rows; y++) {
             for (let x = 0; x < maze.cols; x++) {
                 const room = maze.isRoomFloor(x, y);
-                ctx.fillStyle = maze.isWall(x, y)
-                    ? '#93858a'
-                    : room && ROOM_COLORS[room.type] || '#24212a';
+                const key = `${x},${y}`;
+                ctx.fillStyle = maze.monsterTunnelCells.has(key)
+                    ? '#d83b4f'
+                    : maze.monsterTunnelWalls.has(key)
+                        ? '#aab6bd'
+                        : maze.isWall(x, y)
+                            ? '#93858a'
+                            : (room && ROOM_COLORS[room.type]) || '#24212a';
                 ctx.fillRect(
                     mapX + x * cellSize,
                     mapY + y * cellSize,
@@ -3654,6 +4232,38 @@ class Game {
                 );
             }
         }
+
+        const furnace = maze.furnacePos;
+        const furnaceX = mapX + (furnace.x + furnace.w / 2) * cellSize;
+        const furnaceY = mapY + (furnace.y + furnace.h / 2) * cellSize;
+        const furnaceIconSize = Math.max(4, cellSize * 1.25);
+        ctx.save();
+        ctx.fillStyle = '#171016';
+        ctx.strokeStyle = '#ff8b38';
+        ctx.lineWidth = Math.max(1, cellSize * 0.16);
+        ctx.fillRect(
+            furnaceX - furnaceIconSize / 2,
+            furnaceY - furnaceIconSize / 2,
+            furnaceIconSize,
+            furnaceIconSize
+        );
+        ctx.strokeRect(
+            furnaceX - furnaceIconSize / 2,
+            furnaceY - furnaceIconSize / 2,
+            furnaceIconSize,
+            furnaceIconSize
+        );
+        ctx.fillStyle = '#ffd45a';
+        ctx.beginPath();
+        ctx.moveTo(furnaceX, furnaceY + furnaceIconSize * 0.32);
+        ctx.lineTo(furnaceX - furnaceIconSize * 0.28, furnaceY + furnaceIconSize * 0.08);
+        ctx.lineTo(furnaceX - furnaceIconSize * 0.08, furnaceY - furnaceIconSize * 0.06);
+        ctx.lineTo(furnaceX, furnaceY - furnaceIconSize * 0.34);
+        ctx.lineTo(furnaceX + furnaceIconSize * 0.1, furnaceY - furnaceIconSize * 0.04);
+        ctx.lineTo(furnaceX + furnaceIconSize * 0.29, furnaceY + furnaceIconSize * 0.09);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
 
         for (const portal of maze.teleports) {
             const x = mapX + (portal.x + 0.5) * cellSize;

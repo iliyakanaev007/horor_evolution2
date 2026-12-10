@@ -15,6 +15,7 @@ const ENGLISH_TEXT = {
     'КОНТРАСТНЫЕ СТЕНЫ: ВКЛ': 'HIGH-CONTRAST WALLS: ON',
     'УПРАВЛЕНИЕ': 'CONTROLS',
     'НАСТРОЙКИ': 'SETTINGS',
+    'ВНЕШНИЙ ВИД': 'APPEARANCE',
     'СЛОЖНОСТЬ': 'DIFFICULTY',
     'Уровень сложности': 'Difficulty',
     'Лёгкая': 'Easy',
@@ -271,7 +272,61 @@ const ENGLISH_TEXT = {
     'УГОЛЬ ПОМЕЩЁН В ПЕЧЬ ТУТОРИАЛА': 'COAL ADDED TO THE TUTORIAL FURNACE',
     'НЕЛЬЗЯ ПОДНЯТЬ ПРЕДМЕТЫ В ТЕНИ': 'YOU CANNOT PICK UP ITEMS WHILE HIDING',
     'ЛОВУШКА ПЕРЕЗАРЯЖЕНА': 'TRAP RECHARGED',
-    'Карта показывает лабиринт': 'The map shows the maze'
+    'Карта показывает лабиринт': 'The map shows the maze',
+    'АРКАДА': 'ARCADE',
+    'Откройте мини-игры достижениями. В каждой игре цель обычная: соберите уголь и разожгите печь.':
+        'Unlock mini-games by earning achievements. Each game has the usual objective: collect coal and light the furnace.',
+    'НАЗАД': 'BACK',
+    'ОГНЕННЫЙ ДОЖДЬ': 'METEOR SHOWER',
+    'ЛАЗЕР': 'LASER',
+    'АК-47': 'AK-47',
+    'ГРАНАТОМЁТ': 'GRENADE LAUNCHER',
+    'ПОРТАЛЫ': 'PORTALS',
+    'На случайные клетки падают метеориты: они оглушают монстра и убивают игрока.':
+        'Meteors hit random tiles, stunning the monster and killing the player.',
+    'Монстр периодически стреляет сквозь стены смертельным лазером.':
+        'The monster periodically fires a deadly laser through walls.',
+    'Стреляйте ЛКМ; каждое попадание оглушает монстра на 1 секунду.':
+        'Hold the left mouse button to shoot; each hit stuns the monster for 1 second.',
+    'Стреляйте бомбами из гранатомёта с помощью ЛКМ.':
+        'Fire bombs from the grenade launcher with the left mouse button.',
+    'ЛКМ поставьте два портала; они будут перемещать вас друг к другу.':
+        'Place two portals with the left mouse button to travel between them.',
+    'Соберите уголь и избегайте красных отметок перед падением метеоритов.':
+        'Collect coal and avoid the red markers before meteors strike.',
+    'Соберите уголь и уворачивайтесь от красного луча монстра.':
+        'Collect coal and dodge the monster’s red laser.',
+    'Удерживайте ЛКМ, чтобы стрелять в направлении курсора.':
+        'Hold the left mouse button to shoot toward the cursor.',
+    'Нажимайте ЛКМ, чтобы стрелять бомбами в направлении курсора.':
+        'Click the left mouse button to fire bombs toward the cursor.',
+    'Нажмите ЛКМ на двух свободных клетках пола, чтобы создать пару порталов.':
+        'Click two clear floor tiles with the left mouse button to create a portal pair.',
+    'Попадите бомбой по монстру (уровень 2+).': 'Hit the monster with a bomb (level 2+).',
+    'Попадите предметом по монстру сквозь хрупкую стену (уровень 2+).':
+        'Hit the monster with an item through a fragile wall (level 2+).',
+    'Пройдите уровень 5.': 'Complete level 5.',
+    'Пройдите уровень 6.': 'Complete level 6.',
+    'Пять раз пройдите через порталы, не используя действия или оружие.':
+        'Travel through portals five times without using actions or weapons.',
+    'ОТКРЫТО': 'UNLOCKED',
+    'ЗАБЛОКИРОВАНО': 'LOCKED',
+    'АРКАДНЫЙ РЕЖИМ': 'ARCADE MODE',
+    'ОТКРЫТА МИНИ-ИГРА': 'MINI-GAME UNLOCKED',
+    'ВЕРНУТЬСЯ В АРКАДУ': 'RETURN TO ARCADE',
+    'ПЕРЕЗАПУСТИТЬ МИНИ-ИГРУ': 'RESTART MINI-GAME',
+    'МИНИ-ИГРА ПРОЙДЕНА!': 'MINI-GAME COMPLETE!',
+    'ОБЫЧНАЯ ЦЕЛЬ ВЫПОЛНЕНА': 'STANDARD OBJECTIVE COMPLETE',
+    'Вы собрали весь уголь и разожгли печь.': 'You collected all the coal and lit the furnace.',
+    'АРКАДА: КОНЕЦ ИГРЫ': 'ARCADE: GAME OVER',
+    'МЕТЕОРИТ ПОПАЛ В ВАС.': 'A METEOR HIT YOU.',
+    'СМЕРТЕЛЬНЫЙ ЛАЗЕР ПОПАЛ В ВАС.': 'THE DEADLY LASER HIT YOU.',
+    'ВЫБЕРИТЕ СВОБОДНУЮ КЛЕТКУ ПОЛА ДАЛЬШЕ ОТ ПЕРСОНАЖЕЙ.':
+        'Choose a clear floor tile away from the characters.',
+    'ПОРТАЛЫ СОЕДИНЕНЫ. ПРОЙДИТЕ ЧЕРЕЗ ЛЮБОЙ ИЗ НИХ.':
+        'Portals connected. Walk through either portal.',
+    'ПЕРВЫЙ ПОРТАЛ УСТАНОВЛЕН. ПОСТАВЬТЕ ВТОРОЙ.':
+        'First portal placed. Place the second one.'
 };
 
 const localizedNodes = new WeakMap();

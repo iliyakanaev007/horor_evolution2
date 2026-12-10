@@ -21,9 +21,16 @@ class Maze {
         this.jackOLanterns = []; // {x, y, flickerPhase: float}
         this.wallLanterns = []; // {x, y, wallX, wallY, flickerPhase}
         this.props = []; // decorative {x, y, type: 'skull'|'web'}
+        this.monsterTunnels = [];
+        this.monsterTunnelCells = new Map();
+        this.monsterTunnelWalls = new Set();
     }
 
     generate(coalCount = 4, upgradeCount = 1, portalCount = this.cols >= 27 ? 4 : 2, mapKind = 'map') {
+        this.monsterTunnels = [];
+        this.monsterTunnelCells = new Map();
+        this.monsterTunnelWalls = new Set();
+
         // Initialize grid full of walls
         this.grid = [];
         for (let y = 0; y < this.rows; y++) {
@@ -74,6 +81,7 @@ class Maze {
 
         // Generate small rooms (coal will ONLY spawn in these rooms, and some rooms get teleports instead!)
         this.generateRoomsAndContents(coalCount, upgradeCount, portalCount, mapKind);
+        this.generateMonsterTunnels();
 
         // Borders must remain walls
         for (let x = 0; x < this.cols; x++) {
@@ -93,6 +101,278 @@ class Maze {
         this.spawnDecorations();
     }
 
+    generateMonsterTunnels() {
+        const featureNodes = [
+            ...this.coalNodes,
+            ...this.stoneNodes,
+            ...this.bombNodes,
+            ...this.upgradeNodes,
+            ...this.staminaUpgradeNodes,
+            ...this.mapNodes,
+            ...this.teleports
+        ];
+        const isFeatureCell = (x, y) =>
+            this.isRoomFloor(x, y) ||
+            featureNodes.some(node => node.x === x && node.y === y);
+        const isNearPlayerStart = (x, y) =>
+            Math.hypot(
+                x + 0.5 - (Math.floor(this.cols / 2) + 0.5),
+                y + 0.5 - (Math.floor(this.rows / 2) + 2.5)
+            ) < 2.5;
+        const hasAlternateOpening = (x, y, excludedX, excludedY) =>
+            [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => {
+                const nx = x + dx;
+                const ny = y + dy;
+                return (nx !== excludedX || ny !== excludedY) &&
+                    this.grid[ny][nx] === 0;
+            });
+        const candidates = [];
+
+        for (const orientation of ['horizontal', 'vertical']) {
+            const dx = orientation === 'horizontal' ? 1 : 0;
+            const dy = orientation === 'vertical' ? 1 : 0;
+            const sideX = orientation === 'horizontal' ? 0 : 1;
+            const sideY = orientation === 'vertical' ? 0 : 1;
+
+            for (let length = 3; length <= 5; length++) {
+                const maxStartX = orientation === 'horizontal'
+                    ? this.cols - length - 2
+                    : this.cols - 3;
+                const maxStartY = orientation === 'vertical'
+                    ? this.rows - length - 2
+                    : this.rows - 3;
+                for (let y = 2; y <= maxStartY; y++) {
+                    for (let x = 2; x <= maxStartX; x++) {
+                        const cells = [];
+                        let valid = true;
+
+                        for (let i = 0; i < length; i++) {
+                            const gx = x + dx * i;
+                            const gy = y + dy * i;
+                            const sideA = this.grid[gy - sideY][gx - sideX];
+                            const sideB = this.grid[gy + sideY][gx + sideX];
+
+                            if (this.grid[gy][gx] !== 0 ||
+                                isFeatureCell(gx, gy) ||
+                                isNearPlayerStart(gx, gy) ||
+                                (sideA !== 1 && sideA !== 2) ||
+                                (sideB !== 1 && sideB !== 2)) {
+                                valid = false;
+                                break;
+                            }
+                            cells.push({ x: gx, y: gy });
+                        }
+                        if (!valid) continue;
+
+                        const entranceA = { x: x - dx, y: y - dy };
+                        const entranceB = { x: x + dx * length, y: y + dy * length };
+                        if (this.grid[entranceA.y][entranceA.x] !== 0 ||
+                            this.grid[entranceB.y][entranceB.x] !== 0 ||
+                            isFeatureCell(entranceA.x, entranceA.y) ||
+                            isFeatureCell(entranceB.x, entranceB.y) ||
+                            isNearPlayerStart(entranceA.x, entranceA.y) ||
+                            isNearPlayerStart(entranceB.x, entranceB.y) ||
+                            !hasAlternateOpening(entranceA.x, entranceA.y, x, y) ||
+                            !hasAlternateOpening(
+                                entranceB.x,
+                                entranceB.y,
+                                x + dx * (length - 1),
+                                y + dy * (length - 1)
+                            )) {
+                            continue;
+                        }
+
+                        candidates.push({ orientation, cells, entrances: [entranceA, entranceB] });
+                    }
+                }
+            }
+        }
+
+        for (let i = candidates.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+        }
+
+        const applyCandidate = candidate => {
+            const tunnelKeys = new Set(candidate.cells.map(cell => `${cell.x},${cell.y}`));
+            const wallKeys = new Set();
+            for (const cell of candidate.cells) {
+                for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+                    const x = cell.x + dx;
+                    const y = cell.y + dy;
+                    const key = `${x},${y}`;
+                    if (!tunnelKeys.has(key) && this.grid[y][x] !== 0) {
+                        wallKeys.add(key);
+                    }
+                }
+            }
+            for (const key of candidate.wallCells || []) wallKeys.add(key);
+
+            const blockedCells = new Set([...tunnelKeys, ...wallKeys]);
+            const hasRemainingOpening = (entrance, tunnelNeighbor) =>
+                [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => {
+                    const x = entrance.x + dx;
+                    const y = entrance.y + dy;
+                    const key = `${x},${y}`;
+                    return (x !== tunnelNeighbor.x || y !== tunnelNeighbor.y) &&
+                        this.grid[y][x] === 0 &&
+                        !blockedCells.has(key) &&
+                        !this.isWall(x, y);
+                });
+            if (!hasRemainingOpening(candidate.entrances[0], candidate.cells[0]) ||
+                !hasRemainingOpening(
+                    candidate.entrances[1],
+                    candidate.cells[candidate.cells.length - 1]
+                )) {
+                return false;
+            }
+            if (!this.playerCanReachAllFeatures(blockedCells, candidate.entrances)) return false;
+
+            for (const cell of candidate.cells) {
+                const key = `${cell.x},${cell.y}`;
+                this.grid[cell.y][cell.x] = 1;
+                this.monsterTunnelCells.set(key, candidate.orientation);
+            }
+            for (const key of wallKeys) {
+                const [x, y] = key.split(',').map(Number);
+                this.grid[y][x] = 1;
+                this.monsterTunnelWalls.add(key);
+            }
+            this.monsterTunnels.push(candidate);
+            return true;
+        };
+
+        for (const candidate of candidates) {
+            if (applyCandidate(candidate)) return;
+        }
+
+        const fallbackCandidates = [];
+        for (const orientation of ['horizontal', 'vertical']) {
+            const dx = orientation === 'horizontal' ? 1 : 0;
+            const dy = orientation === 'vertical' ? 1 : 0;
+            const sideX = orientation === 'horizontal' ? 0 : 1;
+            const sideY = orientation === 'vertical' ? 0 : 1;
+
+            for (let length = 3; length <= 5; length++) {
+                const maxStartX = orientation === 'horizontal'
+                    ? this.cols - length - 2
+                    : this.cols - 3;
+                const maxStartY = orientation === 'vertical'
+                    ? this.rows - length - 2
+                    : this.rows - 3;
+                for (let y = 2; y <= maxStartY; y++) {
+                    for (let x = 2; x <= maxStartX; x++) {
+                        const cells = [];
+                        const wallCells = new Set();
+                        let valid = true;
+
+                        for (let i = 0; i < length; i++) {
+                            const gx = x + dx * i;
+                            const gy = y + dy * i;
+                            if ((this.grid[gy][gx] !== 0 && this.grid[gy][gx] !== 1) ||
+                                isFeatureCell(gx, gy) ||
+                                isNearPlayerStart(gx, gy)) {
+                                valid = false;
+                                break;
+                            }
+                            cells.push({ x: gx, y: gy });
+
+                            for (const [sideDx, sideDy] of [[sideX, sideY], [-sideX, -sideY]]) {
+                                const sideCellX = gx + sideDx;
+                                const sideCellY = gy + sideDy;
+                                if (this.grid[sideCellY][sideCellX] !== 0) continue;
+                                if (isFeatureCell(sideCellX, sideCellY) ||
+                                    isNearPlayerStart(sideCellX, sideCellY) ||
+                                    (sideCellX >= this.furnacePos.x &&
+                                        sideCellX < this.furnacePos.x + this.furnacePos.w &&
+                                        sideCellY >= this.furnacePos.y &&
+                                        sideCellY < this.furnacePos.y + this.furnacePos.h)) {
+                                    valid = false;
+                                    break;
+                                }
+                                wallCells.add(`${sideCellX},${sideCellY}`);
+                            }
+                            if (!valid) break;
+                        }
+                        if (!valid) continue;
+
+                        const entranceA = { x: x - dx, y: y - dy };
+                        const entranceB = { x: x + dx * length, y: y + dy * length };
+                        if (this.grid[entranceA.y][entranceA.x] !== 0 ||
+                            this.grid[entranceB.y][entranceB.x] !== 0 ||
+                            isFeatureCell(entranceA.x, entranceA.y) ||
+                            isFeatureCell(entranceB.x, entranceB.y) ||
+                            isNearPlayerStart(entranceA.x, entranceA.y) ||
+                            isNearPlayerStart(entranceB.x, entranceB.y) ||
+                            !hasAlternateOpening(entranceA.x, entranceA.y, x, y) ||
+                            !hasAlternateOpening(
+                                entranceB.x,
+                                entranceB.y,
+                                x + dx * (length - 1),
+                                y + dy * (length - 1)
+                            )) {
+                            continue;
+                        }
+
+                        fallbackCandidates.push({
+                            orientation,
+                            cells,
+                            entrances: [entranceA, entranceB],
+                            wallCells: [...wallCells]
+                        });
+                    }
+                }
+            }
+        }
+
+        for (let i = fallbackCandidates.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [fallbackCandidates[i], fallbackCandidates[j]] =
+                [fallbackCandidates[j], fallbackCandidates[i]];
+        }
+        for (const candidate of fallbackCandidates) {
+            if (applyCandidate(candidate)) return;
+        }
+    }
+
+    playerCanReachAllFeatures(blockedCells, requiredCells = []) {
+        const start = { x: Math.floor(this.cols / 2), y: Math.floor(this.rows / 2) + 2 };
+        if (blockedCells.has(`${start.x},${start.y}`) || this.isWall(start.x, start.y)) {
+            return false;
+        }
+        const queue = [start];
+        const visited = new Set([`${start.x},${start.y}`]);
+        const directions = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+        for (let i = 0; i < queue.length; i++) {
+            const current = queue[i];
+            for (const [dx, dy] of directions) {
+                const x = current.x + dx;
+                const y = current.y + dy;
+                const key = `${x},${y}`;
+                if (x < 0 || x >= this.cols || y < 0 || y >= this.rows ||
+                    visited.has(key) || blockedCells.has(key) || this.isWall(x, y)) {
+                    continue;
+                }
+                visited.add(key);
+                queue.push({ x, y });
+            }
+        }
+
+        const featureNodes = [
+            ...this.coalNodes,
+            ...this.stoneNodes,
+            ...this.bombNodes,
+            ...this.upgradeNodes,
+            ...this.staminaUpgradeNodes,
+            ...this.mapNodes,
+            ...this.teleports
+        ];
+        return [...featureNodes, ...requiredCells].every(node =>
+            visited.has(`${node.x},${node.y}`)
+        );
+    }
+
     generateFragileWalls() {
         const furnaceMinX = this.furnacePos.x - 2;
         const furnaceMaxX = this.furnacePos.x + this.furnacePos.w + 1;
@@ -102,6 +382,8 @@ class Maze {
         for (let y = 2; y < this.rows - 2; y++) {
             for (let x = 2; x < this.cols - 2; x++) {
                 if (this.grid[y][x] !== 1) continue;
+                const key = `${x},${y}`;
+                if (this.monsterTunnelCells.has(key) || this.monsterTunnelWalls.has(key)) continue;
                 if (x >= furnaceMinX && x <= furnaceMaxX &&
                     y >= furnaceMinY && y <= furnaceMaxY) continue;
                 if (this.isRoomFloor(x, y)) continue;
@@ -593,8 +875,9 @@ class Maze {
         }
     }
 
-    isWall(gx, gy) {
+    isWall(gx, gy, entity = 'player') {
         if (gx < 0 || gx >= this.cols || gy < 0 || gy >= this.rows) return true;
+        if (this.monsterTunnelCells.has(`${gx},${gy}`)) return entity !== 'monster';
         // Check if inside the solid furnace core
         if (gx >= this.furnacePos.x && gx < this.furnacePos.x + this.furnacePos.w &&
             gy >= this.furnacePos.y && gy < this.furnacePos.y + this.furnacePos.h) {
@@ -613,6 +896,7 @@ class Maze {
         for (let gy = minGy; gy <= maxGy; gy++) {
             for (let gx = minGx; gx <= maxGx; gx++) {
                 if (gy < 0 || gy >= this.rows || gx < 0 || gx >= this.cols) continue;
+                if (this.monsterTunnelWalls.has(`${gx},${gy}`)) continue;
                 if (this.grid[gy][gx] === 2) {
                     this.grid[gy][gx] = 0;
                     destroyed++;
@@ -635,6 +919,8 @@ class Maze {
                     gx < this.furnacePos.x + this.furnacePos.w &&
                     gy >= this.furnacePos.y &&
                     gy < this.furnacePos.y + this.furnacePos.h) continue;
+                if (this.monsterTunnelWalls.has(`${gx},${gy}`) ||
+                    this.monsterTunnelCells.has(`${gx},${gy}`)) continue;
                 if (this.grid[gy][gx] === 1 || this.grid[gy][gx] === 2) {
                     this.grid[gy][gx] = 0;
                     destroyed++;
@@ -661,7 +947,7 @@ class Maze {
 
         for (let gy = minGy; gy <= maxGy; gy++) {
             for (let gx = minGx; gx <= maxGx; gx++) {
-                if (this.isWall(gx, gy)) {
+                if (this.isWall(gx, gy, entity)) {
                     // Closest point on tile to circle
                     const tileLeft = gx * this.tileSize;
                     const tileRight = tileLeft + this.tileSize;
@@ -713,7 +999,7 @@ class Maze {
     }
 
     // Line of sight raycasting between world points
-    hasLineOfSight(x0, y0, x1, y1) {
+    hasLineOfSight(x0, y0, x1, y1, entity = 'player') {
         let gx0 = Math.floor(x0 / this.tileSize);
         let gy0 = Math.floor(y0 / this.tileSize);
         const gx1 = Math.floor(x1 / this.tileSize);
@@ -726,7 +1012,7 @@ class Maze {
         let err = dx - dy;
 
         while (true) {
-            if (this.isWall(gx0, gy0)) return false;
+            if (this.isWall(gx0, gy0, entity)) return false;
             if (gx0 === gx1 && gy0 === gy1) break;
 
             const e2 = 2 * err;
@@ -743,14 +1029,14 @@ class Maze {
     }
 
     // BFS Pathfinding on Grid from (fromX, fromY) to (toX, toY)
-    findPath(fromX, fromY, toX, toY) {
+    findPath(fromX, fromY, toX, toY, entity = 'player') {
         const startGx = Math.floor(fromX / this.tileSize);
         const startGy = Math.floor(fromY / this.tileSize);
         const targetGx = Math.floor(toX / this.tileSize);
         const targetGy = Math.floor(toY / this.tileSize);
 
         if (startGx === targetGx && startGy === targetGy) return [];
-        if (this.isWall(targetGx, targetGy)) return [];
+        if (this.isWall(targetGx, targetGy, entity)) return [];
 
         const queue = [{ x: startGx, y: startGy }];
         const visited = new Set([`${startGx},${startGy}`]);
@@ -777,7 +1063,7 @@ class Maze {
                 const key = `${nx},${ny}`;
 
                 if (nx >= 0 && nx < this.cols && ny >= 0 && ny < this.rows && !visited.has(key)) {
-                    if (!this.isWall(nx, ny)) {
+                    if (!this.isWall(nx, ny, entity)) {
                         visited.add(key);
                         parentMap.set(key, curr);
                         queue.push({ x: nx, y: ny });

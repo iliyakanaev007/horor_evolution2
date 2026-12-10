@@ -119,7 +119,7 @@ class Monster {
         }
 
         this.targetPos = target;
-        this.path = maze.findPath(this.x, this.y, target.x, target.y);
+        this.path = maze.findPath(this.x, this.y, target.x, target.y, 'monster');
         if (this.path.length === 0) {
             this.openingRouteIndex++;
             this.setOpeningRouteTarget(maze);
@@ -165,7 +165,13 @@ class Monster {
             if (this.stunTimer <= 0) {
                 if (this.stunTarget && this.stunMaze) {
                     this.targetPos = { x: this.stunTarget.x, y: this.stunTarget.y };
-                    this.path = this.stunMaze.findPath(this.x, this.y, this.stunTarget.x, this.stunTarget.y);
+                    this.path = this.stunMaze.findPath(
+                        this.x,
+                        this.y,
+                        this.stunTarget.x,
+                        this.stunTarget.y,
+                        'monster'
+                    );
                     this.state = MONSTER_STATES.TRACKING;
                     this.investigatingNoise = true;
                 } else {
@@ -219,7 +225,7 @@ class Monster {
             this.openingRoute = null;
             this.targetPos = null;
             this.path = [];
-            if (maze.hasLineOfSight(this.x, this.y, player.x, player.y)) {
+            if (maze.hasLineOfSight(this.x, this.y, player.x, player.y, 'monster')) {
                 this.angle = Math.atan2(player.y - this.y, player.x - this.x);
             }
             return;
@@ -228,7 +234,7 @@ class Monster {
         if (this.openingRoute) {
             const openingRouteCanSeePlayer =
                 Math.hypot(player.x - this.x, player.y - this.y) <= this.sightDistance &&
-                maze.hasLineOfSight(this.x, this.y, player.x, player.y);
+                maze.hasLineOfSight(this.x, this.y, player.x, player.y, 'monster');
 
             if (openingRouteCanSeePlayer) {
                 this.openingRoute = null;
@@ -243,7 +249,7 @@ class Monster {
         const hasPendingTrap = Boolean(this.trapTarget || this.trapQueue.length > 0);
         if (hasPendingTrap && !this.trapPaused) {
             const distToPlayer = Math.hypot(player.x - this.x, player.y - this.y);
-            const hasLOS = maze.hasLineOfSight(this.x, this.y, player.x, player.y);
+            const hasLOS = maze.hasLineOfSight(this.x, this.y, player.x, player.y, 'monster');
             const canSeePlayer = hasLOS && distToPlayer <= this.sightDistance;
             const canHearPlayer = this.level >= 4 && player.isSprinting && distToPlayer <= this.hearingDistance;
 
@@ -274,7 +280,7 @@ class Monster {
             if (!this.trapTarget) {
                 this.trapTarget = this.trapQueue.shift();
                 this.targetPos = { x: this.trapTarget.worldX, y: this.trapTarget.worldY };
-                this.path = maze.findPath(this.x, this.y, this.targetPos.x, this.targetPos.y);
+                this.path = maze.findPath(this.x, this.y, this.targetPos.x, this.targetPos.y, 'monster');
             }
 
             this.state = MONSTER_STATES.TRAP_INVESTIGATION;
@@ -312,7 +318,7 @@ class Monster {
 
         // Distance to player
         const distToPlayer = Math.hypot(player.x - this.x, player.y - this.y);
-        const hasLOS = maze.hasLineOfSight(this.x, this.y, player.x, player.y);
+        const hasLOS = maze.hasLineOfSight(this.x, this.y, player.x, player.y, 'monster');
 
         const canSeePlayer = hasLOS && distToPlayer <= this.sightDistance;
         if (this.level >= 4 && this.pendingNoise) {
@@ -328,7 +334,7 @@ class Monster {
 
             if (canInvestigateNoise && !canSeePlayer && noiseDistance <= this.hearingDistance) {
                 this.targetPos = { x: noise.x, y: noise.y };
-                this.path = maze.findPath(this.x, this.y, noise.x, noise.y);
+                this.path = maze.findPath(this.x, this.y, noise.x, noise.y, 'monster');
                 this.state = MONSTER_STATES.TRACKING;
                 this.investigatingNoise = true;
                 window.soundEngine.playMonsterGrowl();
@@ -481,7 +487,7 @@ class Monster {
         if (this.stunTimer > 0) return;
 
         this.targetPos = { x, y };
-        this.path = maze.findPath(this.x, this.y, x, y);
+        this.path = maze.findPath(this.x, this.y, x, y, 'monster');
         this.state = MONSTER_STATES.TRACKING;
         this.investigatingNoise = true;
         window.soundEngine.playMonsterGrowl();
@@ -512,12 +518,12 @@ class Monster {
         while (attempts < 20) {
             const gx = Math.floor(1 + Math.random() * (maze.cols - 2));
             const gy = Math.floor(1 + Math.random() * (maze.rows - 2));
-            if (!maze.isWall(gx, gy)) {
+            if (!maze.isWall(gx, gy, 'monster')) {
                 this.targetPos = {
                     x: (gx + 0.5) * maze.tileSize,
                     y: (gy + 0.5) * maze.tileSize
                 };
-                this.path = maze.findPath(this.x, this.y, this.targetPos.x, this.targetPos.y);
+                this.path = maze.findPath(this.x, this.y, this.targetPos.x, this.targetPos.y, 'monster');
                 break;
             }
             attempts++;
@@ -525,7 +531,7 @@ class Monster {
     }
 
     updateChase(dt, player, maze) {
-        const hasLOS = maze.hasLineOfSight(this.x, this.y, player.x, player.y);
+        const hasLOS = maze.hasLineOfSight(this.x, this.y, player.x, player.y, 'monster');
         const canSeePlayer = hasLOS &&
             Math.hypot(player.x - this.x, player.y - this.y) <= this.sightDistance;
         const chaseTarget = this.trapPaused && !canSeePlayer && this.lastKnownPlayerPos
@@ -539,7 +545,7 @@ class Monster {
         const now = performance.now();
         if (now - this.lastPathCalc > 220) {
             this.lastPathCalc = now;
-            this.path = maze.findPath(this.x, this.y, chaseTarget.x, chaseTarget.y);
+            this.path = maze.findPath(this.x, this.y, chaseTarget.x, chaseTarget.y, 'monster');
         }
 
         this.followPath(dt, maze);
@@ -608,7 +614,7 @@ class Monster {
 
         if (bestScent) {
             this.targetPos = { x: bestScent.x, y: bestScent.y };
-            this.path = maze.findPath(this.x, this.y, bestScent.x, bestScent.y);
+            this.path = maze.findPath(this.x, this.y, bestScent.x, bestScent.y, 'monster');
             setWarning(bestScent.isCoal ? "👃 МОНСТР ЧУЕТ ЗАПАХ УГЛЯ!" : "👃 МОНСТР УЧУЯЛ ТВОЙ СЛЕД!", 2200);
         } else {
             this.targetPos = null;
@@ -632,12 +638,12 @@ class Monster {
             for (let dx = -5; dx <= 5; dx++) {
                 const gx = Math.floor(player.x / maze.tileSize) + dx;
                 const gy = Math.floor(player.y / maze.tileSize) + dy;
-                if (!maze.isWall(gx, gy)) {
+                if (!maze.isWall(gx, gy, 'monster')) {
                     const wx = (gx + 0.5) * maze.tileSize;
                     const wy = (gy + 0.5) * maze.tileSize;
                     const dist = Math.hypot(wx - player.x, wy - player.y);
                     if (dist >= 150 && dist <= 350) {
-                        if (!maze.hasLineOfSight(wx, wy, player.x, player.y)) {
+                        if (!maze.hasLineOfSight(wx, wy, player.x, player.y, 'monster')) {
                             candidates.push({ x: wx, y: wy });
                         }
                     }

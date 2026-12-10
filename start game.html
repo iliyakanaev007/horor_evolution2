@@ -138,21 +138,31 @@
                 </div>
 
                 <div class="start-actions">
-                    <button id="wall-contrast-toggle" class="contrast-toggle" type="button" aria-pressed="false">
-                        КОНТРАСТНЫЕ СТЕНЫ: ВЫКЛ
+                    <button id="exit-game-btn" class="spooky-btn controls-open-btn" type="button">
+                        ВЫЙТИ ИЗ ИГРЫ
                     </button>
                     <button id="controls-open-btn" class="spooky-btn controls-open-btn" type="button" aria-haspopup="dialog" aria-controls="controls-modal" aria-expanded="false">
                         НАСТРОЙКИ
                     </button>
-                    <button id="exit-game-btn" class="spooky-btn controls-open-btn" type="button">
-                        ВЫЙТИ ИЗ ИГРЫ
-                    </button>
                     <button id="tutorial-open-btn" class="spooky-btn controls-open-btn" type="button">
                         ИНТЕРАКТИВНЫЙ ТУТОРИАЛ
+                    </button>
+                    <button id="arcade-open-btn" class="spooky-btn controls-open-btn" type="button">
+                        АРКАДА
                     </button>
                     <button id="start-btn" class="spooky-btn">НАЧАТЬ ИГРУ</button>
                     <p id="save-status" class="save-status" role="status">Прогресс и настройки сохраняются в этом браузере.</p>
                 </div>
+            </div>
+        </div>
+
+        <!-- MODAL: Arcade games -->
+        <div id="arcade-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="arcade-title">
+            <div class="modal-content arcade-modal-content">
+                <h1 id="arcade-title">АРКАДА</h1>
+                <p>Откройте мини-игры достижениями. В каждой игре цель обычная: соберите уголь и разожгите печь.</p>
+                <div id="arcade-mode-list" class="arcade-mode-list"></div>
+                <button id="arcade-close-btn" class="spooky-btn" type="button">НАЗАД</button>
             </div>
         </div>
 
@@ -177,6 +187,10 @@
                     <button id="language-en-btn" class="spooky-btn language-choice" type="button">ENGLISH</button>
                     <button id="language-ru-btn" class="spooky-btn language-choice" type="button">РУССКИЙ</button>
                 </div>
+                <h2 class="settings-category-title">ВНЕШНИЙ ВИД</h2>
+                <button id="wall-contrast-toggle" class="contrast-toggle" type="button" aria-pressed="false">
+                    КОНТРАСТНЫЕ СТЕНЫ: ВЫКЛ
+                </button>
                 <h2 class="settings-category-title">УПРАВЛЕНИЕ</h2>
                 <div class="controls-guide">
                     <div class="binding-row">
