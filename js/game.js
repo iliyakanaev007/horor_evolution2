@@ -607,7 +607,7 @@ class Game {
                 }
             }
             if (floors.length === 0) {
-                this.arcadeMeteorCooldown = 3;
+                this.arcadeMeteorCooldown = 2;
                 return;
             }
             const target = floors[Math.floor(Math.random() * floors.length)];
@@ -616,7 +616,7 @@ class Game {
                 y: (target.y + 0.5) * this.maze.tileSize,
                 timer: 0.9
             };
-            this.arcadeMeteorCooldown = 4 + Math.random() * 2;
+            this.arcadeMeteorCooldown = 2 + Math.random() * 1.5;
             return;
         }
 
@@ -1451,7 +1451,7 @@ class Game {
         this.arcadeShotCooldown = 0;
         this.arcadePortalNoActionCount = 0;
         this.arcadeMeteor = null;
-        this.arcadeMeteorCooldown = 3;
+        this.arcadeMeteorCooldown = 1.5;
         this.arcadeLaser = null;
         this.arcadeLaserCooldown = 4;
         this.arcadeTracers = [];
